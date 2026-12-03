@@ -383,3 +383,44 @@ None of these significantly changes the approved scope. Items 1 and 2 add the so
 
 - Wait for the user's approval before creating `CLAUDE.md` and the phased implementation plan (`/prd-to-plan`).
 - Do not begin implementation.
+
+---
+
+### Session 6: Project Engineering Guidelines
+
+**Date:** December 3, 2026
+
+**AI Tool:** Claude Code
+
+#### Prompts Used
+
+- Approval of the three PRD design changes and the request for `CLAUDE.md`:
+
+  > I approve all three design changes as described.
+  >
+  > Create CLAUDE.md in the project root using the approved PRD, design decisions, technical research, and Option A prototype.
+  >
+  > Include: Project purpose and approved scope; Technology stack and project structure; Coding standards and naming conventions; Database relationship requirements; Authentication, authorization, and video privacy requirements; Approved minimalist black and charcoal grey UI conventions; Django testing and TDD requirements; Ruff linting and formatting requirements; Instructions to complete only one implementation phase at a time; Automated testing and manual browser verification before completing each phase; Instructions to document actual verification results and corrections; PROMPTS.md maintenance requirements; Git commit and push requirements after each completed phase; Instructions to avoid unnecessary dependencies, features, and overengineering.
+  >
+  > Keep CLAUDE.md concise and practical. Reference the approved PRD rather than duplicating its entire contents. Update PROMPTS.md with Session 6: Project Engineering Guidelines. Commit and push the changes and verify that the working tree is clean. Do not begin implementation or create the phased implementation plan yet.
+
+#### Work Completed
+
+- Created `CLAUDE.md` in the project root, covering every requested topic. It points to the approved PRD, design decisions, research, and prototype as sources of truth rather than repeating them.
+- Committed and pushed `CLAUDE.md` and this log entry.
+
+#### Decisions
+
+- The user approved the three PRD design changes as described in Session 5: renaming workouts, removing individual sets in Edit layout mode, and completed-workout edit mode with explicit Save Changes or Cancel.
+- `CLAUDE.md` sets these engineering conventions, which were not specified in earlier documents:
+  - Project layout: a `config` project package, an `accounts` app (custom user and account features), and a `training` app (exercises, templates, sessions, sets, records, history, videos).
+  - Business rules live in `training/services.py`. Tests are split by area under each app's `tests/` package.
+  - Static files, including vendored htmx and Bootstrap, go under `static/`. Videos go in a git-ignored `private_media/`.
+  - Secrets and debug settings come from environment variables with local defaults (no dotenv dependency).
+  - Manual verification results are recorded per phase in `docs/verification/phase-<N>.md`.
+  - htmx validation errors return HTTP 422 with the re-rendered partial.
+
+#### Next Steps
+
+- Wait for the user's approval before creating the phased implementation plan (`/prd-to-plan`).
+- Do not begin implementation.
