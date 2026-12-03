@@ -424,3 +424,49 @@ None of these significantly changes the approved scope. Items 1 and 2 add the so
 
 - Wait for the user's approval before creating the phased implementation plan (`/prd-to-plan`).
 - Do not begin implementation.
+
+---
+
+### Session 7: Phased Implementation Planning
+
+**Date:** December 3, 2026
+
+**AI Tool:** Claude Code (`/prd-to-plan` skill)
+
+#### Prompts Used
+
+- `/prd-to-plan` with these instructions:
+
+  > I approve CLAUDE.md and all the engineering conventions you described.
+  >
+  > Create a phased implementation plan for StrengthTrack using: CLAUDE.md; docs/plans/strengthtrack-prd.md; docs/plans/strengthtrack-design-decisions.md; docs/research/strengthtrack-research.md; The approved Option A prototype
+  >
+  > Divide the application into manageable, dependency-ordered implementation phases. For each phase, include: Objectives; Relevant PRD user stories; Implementation tasks; Automated tests; Manual browser verification checklist; Acceptance criteria; Definition of done
+  >
+  > Ensure every approved user story is covered by the plan. Include the custom user model before the first database migration and add private_media/ to .gitignore during Phase 1. Each phase must produce working, testable functionality before proceeding to the next phase. Include TDD for important business rules and security requirements. Include a final phase covering integration testing, security review, mobile usability, sample data, README documentation, and submission readiness. Leave REFLECTION.md for me to write in my own words after implementation. Keep the plan simple and realistic. My submission deadline is December 10, 2026. [...] Save the plan to docs/plans/strengthtrack-plan.md. Update PROMPTS.md with Session 7: Phased Implementation Planning. Wait for my review and approval before committing the plan or beginning implementation.
+
+#### Work Completed
+
+- Wrote `docs/plans/strengthtrack-plan.md`: architectural decisions (apps, models, URL patterns, authorization, frontend, media, settings), a standard definition of done, a schedule targeting December 10, a story coverage table, and nine vertical-slice phases. Each phase has its objectives, user stories, implementation tasks, automated tests (TDD marked), a manual verification checklist, acceptance criteria, and definition of done.
+- The skill's default location (`./plans/`) was replaced by the user's requested path. The skill normally asks the user to approve the phase breakdown before writing; because the user asked for the full plan file to review, Claude wrote it and asked the breakdown questions in the review summary.
+
+#### Decisions
+
+Proposed phases (pending the user's approval):
+
+1. Project foundation and accounts (custom user model before the first migration; `private_media/` git-ignored) — stories 1–7, 46, 47
+2. Exercise library and custom exercises — stories 8–17
+3. Workout templates (many-to-many through `TemplateExercise`) — stories 18–22
+4. Start, log, finish, and discard a workout (many-to-many through `SessionExercise`) — stories 22–26, 24a, 28, 34, 35
+5. Adjusting a workout in progress (Edit layout mode) — stories 29–31
+6. Previous performance and personal records — stories 17, 27, 29, 32, 33
+7. Workout history and edit mode (Save Changes / Cancel) — stories 24a, 36–41
+8. Private lift videos — stories 6, 42–45
+9. Integration, security review, mobile usability, demo data, README, and submission readiness — all stories
+
+`REFLECTION.md` is left for the user to write after implementation.
+
+#### Next Steps
+
+- User reviews `docs/plans/strengthtrack-plan.md`, including whether any phases should be merged or split.
+- After approval, commit and push the plan, then begin Phase 1 only when the user asks.
