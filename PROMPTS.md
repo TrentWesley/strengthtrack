@@ -145,3 +145,86 @@ Additions the user made beyond the recommendations are recorded in the Decisions
 - Wait for the user's approval before proceeding to research.
 - Then write the PRD with `/to-prd` and break it into an implementation plan with `/prd-to-plan`.
 - Settle the smaller open details listed in the design decisions document (RPE range, range validation, muscle group and equipment lists, built-in exercises, sample data).
+
+---
+
+### Session 3: Technical Research
+
+**Date:** December 3, 2026
+
+**AI Tool:** Claude Code (`/research` skill, run as a background research agent)
+
+#### Prompts Used
+
+- "Yes, commit and push both files to GitHub. Verify that the working tree is clean afterward. I approve the completed design decisions. We are ready to move on to research. Do not begin implementation yet."
+- Claude proposed four research topics (private video playback, email-based accounts, htmx with Django, Bootstrap 5). The user approved them and added two more:
+
+  > 5. Django database relationships for workout templates, workout sessions, exercises, and sets. Research how to implement one-to-many and many-to-many relationships while preserving independence between templates and completed sessions.
+  >
+  > 6. Efficient previous-performance lookups and personal record calculations using Django's ORM.
+  >
+  > Keep the research focused and practical. Use official documentation and reliable technical sources.
+  >
+  > For each topic, document: Research question, Source links, Key findings, Recommended approach, Design decisions supported by the research.
+  >
+  > Prioritize simplicity and avoid unnecessary dependencies.
+  >
+  > Save the findings to docs/research/strengthtrack-research.md and update PROMPTS.md with Session 3: Technical Research.
+  >
+  > Do not begin implementation, prototyping, or PRD creation yet. Wait for my review.
+
+- Review prompt: the user approved the research findings with eight decisions (recorded under Decisions below), plus this correction:
+
+  > One important correction: the application must demonstrate both one-to-many and many-to-many database relationships. Use Django ManyToManyField relationships with explicit intermediary models for workout templates and exercises, and workout sessions and exercises. Preserve the position fields and other approved design requirements.
+
+  The prompt also asked Claude to update the research document, the design decisions, and `PROMPTS.md`, to remove a duplicated Corrections and Changes heading in Session 3, to commit and push, and stated that the next stage is `/prototype`, not `/to-prd`, after the user's approval.
+
+#### Work Completed
+
+- Committed and pushed the design decisions document and the Session 2 log (commit `27587ee`). `git status` afterward showed a clean working tree, in sync with `origin/main`.
+- A background research agent investigated all six topics using official documentation, the Django 6.1.4 source installed in `.venv`, and standards documents. It wrote the findings to `docs/research/strengthtrack-research.md`, with the requested five subsections per topic, a Summary of Recommendations, Open Questions, and Items Not Verified.
+- Research was checked against Django 6.1 (installed 6.1.4), htmx 2.0.11, and Bootstrap 5.3.9.
+- After the user's review, updated the research document (topic 5 model sketch, topic 6 PR badge rules, resolved open questions) and the design decisions document with the decisions below.
+
+#### Key Findings
+
+1. **Private video playback:** Django 6.1 does not support HTTP Range requests (206 Partial Content), and iOS requires them for video playback. A small custom view helper is needed. Default upload settings already stream large files to disk, and the 100 MB limit must be enforced in form validation. Django does not delete files when rows are deleted, so cleanup uses a `post_delete` signal.
+2. **Accounts:** a custom user model with email as the login field, created before the first migration. Emails are lowercased on input. Logout is POST-only. A 30-day session cookie age.
+3. **htmx:** htmx 2.0.11, vendored in `static/`, with CSRF passed through `hx-headers`. django-htmx is not needed. Django 6.0+ template partials. A config line lets 422 validation responses display.
+4. **Bootstrap:** 5.3.9, vendored (the phone may have no internet at the gym when the app is served from a laptop). `inputmode` attributes for phone keyboards. A compact grid set row for 360px screens.
+5. **Models:** the research originally recommended plain foreign-key row models rather than many-to-many (superseded; see Corrections and Changes). Ranges stored as min/max fields with check constraints. `RESTRICT` rather than `PROTECT` for exercise references, because `PROTECT` would block account deletion. A partial unique constraint for one active session. Copy-on-start inside a transaction.
+6. **Queries and PRs:** previous performance via `Subquery`/`OuterRef` in a few queries. PRs computed in Python using `Decimal`. SQLite integer division would break an ORM-based Epley calculation.
+
+**Recommended dependencies:** none beyond Django. htmx and Bootstrap are vendored static files.
+
+#### Decisions
+
+The user approved the research findings and resolved its eight open questions:
+
+1. Use htmx 2.0.11.
+2. The maximum video size is 100 × 1024 × 1024 bytes (104,857,600 bytes).
+3. Reject unsupported older MOV files with a clear validation message.
+4. Use a fixed 30-day login duration.
+5. Previous performance comes from the most recent completed session containing at least one checked set of that exercise. Duplicate exercises within the same template or session are not allowed.
+6. The first qualifying set establishes a PR. Later PR badges require beating both the official record and earlier qualifying sets in the active session. Records become official only when the workout is finished.
+7. Archived exercises preserve workout history. Templates containing archived exercises must have those exercises removed or replaced before starting.
+8. Previous performance uses a compact format such as `225 × 5 @8`, omitting RPE when it was not recorded.
+
+Two minor questions remain for the prototype or PRD: whether deleting a custom exercise with no history also removes it from templates, and whether "earlier qualifying sets" means a lower set number or the order in which sets were checked.
+
+#### Verification Results
+
+- Claude spot-checked three findings against the installed Django 6.1.4 source: `django/http/response.py` contains no Range handling; `CheckConstraint` takes a `condition` argument; and `PROTECT` and `RESTRICT` are separate handlers in `django/db/models/deletion.py`. All three match the research.
+- The research agent marked these items as not verified: a current (post-2016) Apple source for the byte-range requirement; that all iPhone recordings begin with an `ftyp` box; iOS Safari zooming on small-font inputs; htmx 2's handling of out-of-band elements in unswapped error responses; and HEVC MOV playback in non-Apple browsers.
+
+#### Corrections and Changes
+
+- The research prompt suggested `PROTECT` to support archiving exercises. The research found that `PROTECT` would block account deletion, and recommends `RESTRICT` instead.
+- **Many-to-many relationships (user correction):** the research recommended plain foreign-key row models and no `ManyToManyField`. The user corrected this because the application must demonstrate both one-to-many and many-to-many relationships. Templates ↔ exercises and sessions ↔ exercises now use `ManyToManyField` with explicit intermediary models (`TemplateExercise`, `SessionExercise`), keeping the `position` fields. The research model sketch was updated: the session's row relation was renamed to `items` to avoid clashing with the new `exercises` many-to-many field, and unique constraints were added to prevent duplicate exercises.
+- **Duplicated heading:** the user asked Claude to remove a duplicated Corrections and Changes heading in Session 3. Claude checked `PROMPTS.md` and found only one such heading in Session 3; the other is Session 2's own heading. No heading was removed.
+- **Next stage:** Claude's earlier next step was the PRD (`/to-prd`). The user changed the next stage to `/prototype`.
+
+#### Next Steps
+
+- Wait for the user's approval, then begin the prototype stage (`/prototype`).
+- Do not begin implementation or the PRD.

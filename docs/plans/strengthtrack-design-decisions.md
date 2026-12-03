@@ -1,6 +1,6 @@
 # StrengthTrack Design Decisions
 
-Approved through a `/grill-me` design interview on December 3, 2026 (Session 2 in `PROMPTS.md`).
+Approved through a `/grill-me` design interview on December 3, 2026 (Session 2 in `PROMPTS.md`), and updated with decisions made after reviewing the technical research the same day (Session 3, `docs/research/strengthtrack-research.md`).
 
 ## Guiding Principle: Simplicity
 
@@ -24,6 +24,12 @@ For every design decision, favor the simplest practical solution that meets this
 - A session takes a copy of the template's contents when it starts. Changes made during a session do not change the template.
 - Editing a template does not change past workout history.
 - Previous performance is looked up **per exercise**, regardless of which template the exercise was performed in.
+- An exercise can appear **only once** in a template and only once in a session. Duplicates are not allowed.
+
+Data relationships (course requirement: demonstrate both one-to-many and many-to-many relationships):
+
+- **One-to-many:** a user has many templates, sessions, and custom exercises; a session exercise has many sets.
+- **Many-to-many:** templates ↔ exercises and sessions ↔ exercises, each using Django's `ManyToManyField` with an explicit intermediary model (`TemplateExercise` and `SessionExercise`). The intermediary models store the exercise's `position` and its targets, and session exercises own their sets.
 
 ## 2. Template Contents
 
@@ -41,7 +47,8 @@ Users can add or remove sets during a session without modifying the template.
 
 ## 3. Previous Performance
 
-- Each set row displays the weight, reps, and RPE of the **corresponding set number** from the most recent **completed session** containing that exercise, regardless of template.
+- Each set row displays the weight, reps, and RPE of the **corresponding set number** from the most recent **completed session containing at least one checked set of that exercise**, regardless of template.
+- Previous performance uses a compact format such as `225 × 5 @8`. The RPE part is omitted when RPE was not recorded.
 - The exercise header displays the date of that previous session.
 - An exercise history panel shows the last five completed sessions for the exercise and its personal records. Opening it never loses current workout progress.
 - Only completed (checked) sets count. Skipped sets, blank rows, and unfinished sessions do not count.
@@ -86,6 +93,7 @@ Users can add or remove sets during a session without modifying the template.
 - Users can search exercises by name and filter by muscle group and equipment type.
 - Custom exercises are editable.
 - Custom exercises with workout history are **archived** rather than deleted, preserving history and personal records. Archived exercises are hidden from exercise pickers and can be restored.
+- A template containing an archived exercise cannot be started until that exercise is removed or replaced. The app shows a clear message naming the archived exercise.
 
 ## 7. Personal Records
 
@@ -108,6 +116,8 @@ Other rules:
 - Zero-weight sets count toward the most-reps record but not toward weight-based records.
 - A new record must **exceed** the previous record. A tie is not a new record.
 - A new-PR badge appears when a user completes a set that exceeds their previous record. The record becomes official only when the session is finished.
+- The first qualifying set for a record establishes a PR.
+- Within an active session, later badges require beating both the official record and earlier qualifying sets in that session.
 - Personal records are calculated from completed sets in completed sessions and automatically reflect edits or deletions to workout history.
 - Personal records are accessed through individual exercises, not a separate navigation tab.
 
@@ -126,7 +136,8 @@ Other rules:
 
 - One optional video per set.
 - Videos can be uploaded during an active session or afterward through workout history.
-- Supported formats: MP4 and MOV. Maximum size: 100 MB. File type and size are validated on the server.
+- Supported formats: MP4 and MOV. Maximum size: 100 MB, defined as 100 × 1024 × 1024 bytes (104,857,600 bytes). File type and size are validated on the server.
+- Older or unusual MOV files that fail the format check are rejected with a clear validation message.
 - Users can play, replace, and remove their videos.
 - Videos are private and accessible only to their owner, including through direct URLs.
 - Video files are deleted when their set or session is deleted.
@@ -139,7 +150,7 @@ Other rules:
 - Users register and log in with an email address and password.
 - Email addresses are unique and case-insensitive.
 - Use Django's authentication system, password hashing, and password validators.
-- Users stay logged in for 30 days unless they log out manually.
+- Users stay logged in for a **fixed** 30 days from login (not extended by each visit) unless they log out manually.
 - Account settings allow users to change their password or delete their account.
 - Account deletion requires password confirmation and removes all associated user data and videos.
 - Users can access only their own workouts, templates, custom exercises, personal records, and videos.
@@ -148,7 +159,7 @@ Other rules:
 
 ## 11. Frontend Architecture
 
-- Django templates with **HTMX**, in one Django codebase.
+- Django templates with **HTMX 2.0.11**, in one Django codebase.
 - **Bootstrap** for styling and responsive layouts.
 - The interface is clean, minimal, professional, and mobile-first.
 - HTMX handles automatic saving, completing sets, adding and removing sets, exercise searching, and viewing exercise history without unnecessary page reloads.
@@ -217,9 +228,12 @@ Development process:
 
 - Public deployment.
 
-## Details to Settle During PRD and Planning
+## Details to Settle During Prototyping, PRD, and Planning
 
-The interview did not specify these smaller details:
+These smaller details are not yet decided:
+
+- Whether deleting a custom exercise with no workout history also removes it from templates.
+- Whether "earlier qualifying sets" for the PR badge means a lower set number or the order in which sets were checked.
 
 - The valid RPE range and step (for example, 1–10 in 0.5 steps).
 - Validation for rep and RPE ranges (for example, the minimum must not exceed the maximum).
