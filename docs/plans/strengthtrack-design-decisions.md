@@ -1,6 +1,6 @@
 # StrengthTrack Design Decisions
 
-Approved through a `/grill-me` design interview on December 3, 2026 (Session 2 in `PROMPTS.md`), and updated with decisions made after reviewing the technical research the same day (Session 3, `docs/research/strengthtrack-research.md`) and at the start of UI prototyping (Session 4).
+Approved through a `/grill-me` design interview on December 3, 2026 (Session 2 in `PROMPTS.md`), and updated with decisions made after reviewing the technical research the same day (Session 3, `docs/research/strengthtrack-research.md`), at the start of UI prototyping (Session 4), and during PRD review (Session 5).
 
 ## Guiding Principle: Simplicity
 
@@ -71,12 +71,16 @@ Users can add or remove sets during a session without modifying the template.
 
 - Users can start a session from a template or create an empty session.
 - Users can have only **one active session** at a time.
-- Workout progress saves automatically, so users can close the application and resume later.
+- Workout progress in an active session saves automatically, so users can close the application and resume later.
 - The home screen displays a Resume Workout button when a session is active.
 - Users must explicitly **finish** or **discard** a session.
   - Finishing requires at least one completed set.
   - Discarding requires confirmation.
 - Completed sessions can be edited or deleted from workout history. Deleting requires confirmation.
+- Empty sessions are named "Workout" by default. Users can rename any session.
+- Users can add sets and remove **any individual set** (not just the last). Removal uses a small ✕ shown in the workout's Edit layout mode, and asks for confirmation if the set is checked, has values, or has a video.
+- Finishing an active session removes unchecked sets (and their videos) after a confirmation that warns about it.
+- Editing a **completed** session does not autosave. Changes, including removing sets, exercises, or videos, are applied only when the user taps **Save Changes**. **Cancel** discards pending changes and never deletes existing data.
 - Personal records and previous performance automatically reflect changes to completed sessions.
 
 **Excluded:** automatic session expiration and background timers.
@@ -199,7 +203,7 @@ Active workout screen:
 - Exercises can be removed and reordered within the session.
 - The screen must remain readable on smaller phones without horizontal scrolling.
 
-Exercises are reordered with simple **up and down buttons** in both templates and active sessions.
+Exercises are reordered with simple **up and down buttons** in both templates and active sessions (in the workout's Edit layout mode).
 
 **Excluded:** drag-and-drop.
 
@@ -253,13 +257,6 @@ Development process:
 
 - Public deployment.
 
-## Details to Settle During Prototyping, PRD, and Planning
+## Details Settled in the PRD
 
-These smaller details are not yet decided:
-
-
-- The valid RPE range and step (for example, 1–10 in 0.5 steps).
-- Validation for rep and RPE ranges (for example, the minimum must not exceed the maximum).
-- The list of muscle groups and equipment types.
-- The contents of the approximately 75 built-in exercises.
-- What the sample data in `README.md` contains and how it is loaded.
+The smaller details previously listed here (RPE range, range validation, muscle group and equipment lists, built-in exercises, sample data), plus sorting, pagination, validation bounds, and the time zone (America/Chicago), are settled in the approved `docs/plans/strengthtrack-prd.md` (Section 15).

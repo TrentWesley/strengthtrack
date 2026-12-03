@@ -306,3 +306,80 @@ Two minor questions remain for the prototype or PRD: whether deleting a custom e
 
 - Wait for the user's approval before beginning the PRD (`/to-prd`).
 - Do not begin application implementation.
+
+---
+
+### Session 5: Product Requirements Document
+
+**Date:** December 3, 2026
+
+**AI Tool:** Claude Code (`/to-prd` skill)
+
+#### Prompts Used
+
+- `/to-prd` with these instructions:
+
+  > Create the Product Requirements Document for StrengthTrack using the following approved materials: docs/plans/strengthtrack-design-decisions.md, docs/research/strengthtrack-research.md, docs/prototypes/ (approved Option A: Minimalist Cards), PROMPTS.md
+  >
+  > The PRD should include: Project overview and objectives; Target users; Functional requirements; Nonfunctional requirements; User stories and acceptance criteria; Database models and relationships; Business logic and validation rules; Authentication, authorization, and video privacy; Approved UI design; Testing and verification requirements; Scope exclusions and known limitations; Definition of done
+  >
+  > Ensure the application includes: One-to-many and many-to-many database relationships; Validated CRUD operations; Search, sorting, filtering, and pagination; Tested business logic beyond basic CRUD; File uploads and HTMX interactions; Automated tests and manual browser verification
+  >
+  > Resolve the remaining minor design details by recommending the simplest practical solutions. Ask for my approval if any decision significantly changes the approved scope. [...] Save the PRD to docs/plans/strengthtrack-prd.md. Update PROMPTS.md with Session 5: Product Requirements Document. Do not begin implementation or create the phased implementation plan yet. Wait for my review and approval.
+
+- Approval prompt:
+
+  > I approve the PRD and the remaining design decisions with three small changes:
+  >
+  > 1. Empty workouts should default to "Workout" but allow users to rename them.
+  > 2. Users should be able to remove individual sets, not just the last set. Keep the removal control simple and require confirmation if the set contains completed data or a video.
+  > 3. Finishing an active workout may remove unchecked sets after confirmation. However, editing a completed workout must require an explicit Save Changes action before permanently removing any data or videos. Canceling edits must not delete existing data.
+  >
+  > All other proposed decisions are approved, including the America/Chicago time zone. Update the PRD, design decisions document, and PROMPTS.md to reflect these changes. Mark the PRD as approved, commit and push the documentation to GitHub, and verify that the working tree is clean. Do not begin implementation yet. Wait for my approval before creating CLAUDE.md and the phased implementation plan.
+
+#### Work Completed
+
+- Wrote `docs/plans/strengthtrack-prd.md` from the approved design decisions, research, Option A prototype, and earlier sessions. It covers every section requested, including:
+  - 47 user stories with acceptance criteria;
+  - a model and relationship table;
+  - validation and business rules;
+  - an HTMX interaction table;
+  - the Option A UI specification;
+  - testing requirements;
+  - a definition of done.
+- The skill's default location (`prd/`) was replaced by the user's requested path, `docs/plans/strengthtrack-prd.md`.
+- After the user's review, updated the PRD and design decisions document with the three requested changes, marked the PRD approved, and committed and pushed the documentation.
+
+#### Decisions
+
+The PRD settles minor open details with the simplest options, each marked **[PRD decision]** and listed in PRD Section 15 for the user's review:
+
+1. Exercise library: sort by name A–Z or Z–A; 25 per page.
+2. History: sort newest or oldest first; filter by exercise (using the session–exercise many-to-many relationship); 20 per page.
+3. Bounds: RPE 1–10 in 0.5 steps; reps 1–100; template sets 1–20; weight up to 9,999.99.
+4. Muscle group and equipment lists as in the prototype.
+5. Built-in exercises loaded by a data migration.
+6. Demo data created by a management command (demo account, no videos).
+7. Empty workouts are named "Workout"; no session renaming.
+8. Invalid autosave values are rejected with an inline error and the last valid value is kept (instead of the prototype's auto-uncheck).
+9. Finishing a workout, or leaving edit mode, deletes unchecked sets, their videos, and empty exercises, after a warning.
+10. "Remove set" removes the last set; each exercise keeps at least one set.
+11. The exercise detail page shows the date each record was set.
+12. Time zone set to America/Chicago with time-zone support on.
+
+None of these significantly changes the approved scope. Items 1 and 2 add the sorting and pagination the course requires.
+
+**User approval:** the user approved the PRD and all decisions above (including the America/Chicago time zone) with three changes. The PRD is marked **Approved**.
+
+- **Item 7 changed:** empty workouts default to "Workout", and users can rename any workout (tap the name in the workout header).
+- **Item 10 changed:** any individual set can be removed, not just the last. To keep rows uncluttered, the ✕ appears only in the workout's **Edit layout** mode (which replaces Reorder mode). Confirmation is required if the set is checked, has values, or has a video.
+- **New item 13:** editing a completed workout requires an explicit **Save Changes** before anything, including videos, is permanently removed. **Cancel** deletes nothing. As a result, completed-workout edit mode does not autosave: all changes are held on the page and applied in one transaction on Save Changes. Attaching a video to a set that has none stays an immediate action on the detail page, because it removes nothing.
+
+#### Corrections and Changes
+
+- Three PRD decisions were changed by the user during review (items 7, 10, and the new item 13 above). The PRD, its user stories, validation, lifecycle rules, HTMX table, UI section, and test requirements were updated to match. The design decisions document records the same changes, and its "Details to Settle" section now points to the approved PRD.
+
+#### Next Steps
+
+- Wait for the user's approval before creating `CLAUDE.md` and the phased implementation plan (`/prd-to-plan`).
+- Do not begin implementation.
