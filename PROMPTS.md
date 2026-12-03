@@ -228,3 +228,81 @@ Two minor questions remain for the prototype or PRD: whether deleting a custom e
 
 - Wait for the user's approval, then begin the prototype stage (`/prototype`).
 - Do not begin implementation or the PRD.
+
+---
+
+### Session 4: UI Prototyping
+
+**Date:** December 3, 2026
+
+**AI Tool:** Claude Code (`/prototype` skill, UI branch)
+
+#### Prompts Used
+
+- Prototype request (first sent as pasted text beginning with `/prototype`):
+
+  > I approve moving forward with prototyping.
+  >
+  > For the two remaining questions:
+  > - Allow permanent deletion of custom exercises only if they are not referenced by workout history or templates. Otherwise, archive them.
+  > - Evaluate provisional PR badges based on the order in which sets are checked. Recalculate them when sets are edited or unchecked.
+  >
+  > Review the approved design decisions and technical research before creating the prototype.
+  >
+  > I want StrengthTrack to have a very simple, professional, minimalist dark theme. [Design preferences: black and charcoal backgrounds; dark grey cards and inputs; white and light grey text; green for completed sets and PRs; red only for errors and destructive actions; clean typography and subtle borders; no gradients, unnecessary graphics, excessive animations, or bright colors; dark theme only; mobile-first with no horizontal scrolling.]
+  >
+  > Create two simple UI variations for comparison: Option A: Minimalist card-based layout. Option B: Compact training-log layout.
+  >
+  > Include representative screens for: login and registration; workout home and template management; active workout logging; workout history; exercise library and custom exercises; previous performance and personal records; video attachments.
+  >
+  > Use realistic strength training sample data. Save the browser-viewable prototypes in docs/prototypes/ with an index.html page that allows me to compare both options. Keep the prototypes lightweight and do not build the Django backend yet. [...] Update PROMPTS.md with Session 4: UI Prototyping. Do not generate the PRD or begin application implementation until I approve a prototype.
+
+- The user then typed `/prototype` directly to start the skill.
+- Selection prompt:
+
+  > I reviewed both prototypes and selected Option A: Minimalist cards. [...] Use Option A as the approved design for StrengthTrack. Preserve both prototypes in docs/prototypes/ as evidence of the design comparison. Document my selection and reasoning in the design decisions document and Session 4 of PROMPTS.md. Commit and push all prototype files and updated documentation to GitHub. Verify that the working tree is clean. Wait for my approval before beginning the PRD. Do not begin application implementation.
+
+#### Work Completed
+
+- Recorded the two decisions above in `docs/plans/strengthtrack-design-decisions.md` and `docs/research/strengthtrack-research.md`.
+- Reviewed the design decisions and the research (including the Bootstrap set-row guidance) before building.
+- Built a standalone, throwaway UI prototype in `docs/prototypes/`:
+  - `index.html`: comparison page with a variant switcher (buttons and ←/→ keys, remembered on reload), a "jump to screen" menu covering all requested screens, a phone-width selector (360, 390, 430 px), a sample-data reset, and a live state readout.
+  - `data.js`: realistic in-memory sample data (Push/Pull/Leg templates, eight finished workouts from November 3–30, 2026, built-in and custom exercises including an archived one, sample videos) plus the approved rules: previous performance, personal records, provisional PR badges in check order, validation, and delete-or-archive.
+  - `variant-a.js`: **Option A, minimalist cards.** Spacious cards per exercise, a separate checkmark button per set, icon and label bottom tabs, and bottom sheets for history, video, and the exercise picker.
+  - `variant-b.js`: **Option B, compact training log.** Full-width logbook rows with hairline dividers, sticky exercise headers, the set number doubles as the completion toggle, text-only tabs, and full-screen pages with a Back link for panels.
+  - `prototype.css`: shared dark-theme tokens plus separate layout rules per variant.
+- The prototype uses Bootstrap 5.3.9 CSS from the CDN (with the official integrity hash) for convenience only. There is no Django backend, nothing is saved, and reloading resets the data.
+- After the user selected Option A, recorded the selection, its conventions, and the user's reasons in the design decisions document and this log, and committed and pushed the prototypes and documentation.
+
+#### Decisions
+
+- A custom exercise can be permanently deleted only if it is not referenced by any workout history or template. Otherwise it is archived. (`TemplateExercise.exercise` now uses `RESTRICT` in the research sketch.)
+- Provisional PR badges are evaluated in the order sets are checked, and are recalculated when sets are edited or unchecked.
+- **Approved UI design: Option A, Minimalist cards.** The user selected it after reviewing both prototypes, for these reasons:
+  - The card-based layout is clean and organized.
+  - Larger inputs make logging workouts easier on a phone.
+  - Separate completion checkmarks make tracking sets more intuitive.
+  - The black and charcoal grey theme matches the preferred appearance.
+  - Slide-up panels give access to information without leaving the workout.
+  - The interface feels professional without being overwhelming.
+- Both prototypes are preserved in `docs/prototypes/` as evidence of the comparison. The Option A conventions are recorded in `docs/plans/strengthtrack-design-decisions.md` under "Approved UI Design".
+
+#### Verification Results
+
+- Confirmed the Bootstrap 5.3.9 CSS on the CDN matches the integrity hash in the research document (`sha384-yEPZ7jP9...`).
+- Ran a test page in headless Chrome that loads the prototype files:
+  - Rendered all 14 jump-menu screens in both variants (28 renders) at 360 px width. No script errors, no elements extending past the phone frame, and no horizontal scrolling.
+  - Rule checks matched the approved design: official Bench Press records computed from history (heaviest 255, estimated 1RM 270 from 225 × 6, most reps 6); previous performance taken from Nov 30 and matched by set number; invalid weight, reps, and RPE rejected; check order respected (240 × 5 checked before 235 × 5 earns the badge, and 235 × 5 does not); finishing made the new 5RM official; starting a template with an archived exercise was blocked with a message.
+- Reviewed screenshots of eight screens across both variants. After review, fixed two Option B issues: rep-best labels now read "1RM" to "12RM", and logged sets no longer break across lines.
+- Not verified: behavior on a real phone (including the reported iOS zoom on small inputs), and playback of real iPhone MOV files in desktop browsers.
+
+#### Corrections and Changes
+
+- The first `/prototype` request was sent as pasted text, so the skill did not start. The skill can only be started by the user, so Claude asked the user to type `/prototype` directly.
+- Fixed the two Option B display issues found during screenshot review (see Verification Results).
+
+#### Next Steps
+
+- Wait for the user's approval before beginning the PRD (`/to-prd`).
+- Do not begin application implementation.

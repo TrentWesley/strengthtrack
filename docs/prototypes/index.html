@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StrengthTrack — UI Prototype (A vs B)</title>
+  <!-- THROWAWAY PROTOTYPE. Bootstrap CSS from the CDN for convenience only; the real app will vendor Bootstrap 5.3.9. -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet"
+        integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
+  <link href="prototype.css" rel="stylesheet">
+</head>
+<body class="proto">
+  <!-- Prototype controls: deliberately styled apart from the designs being compared. -->
+  <div class="proto-bar px-3 py-2 d-flex flex-wrap align-items-center gap-2">
+    <span class="tag">PROTOTYPE CONTROLS</span>
+    <button id="prev-v" aria-label="Previous variant">←</button>
+    <span><span class="vkey" id="v-key">A</span> <span id="v-name"></span></span>
+    <button id="next-v" aria-label="Next variant">→</button>
+    <select id="jump" aria-label="Jump to a screen"></select>
+    <select id="width" aria-label="Phone width">
+      <option value="360">360 px (small phone)</option>
+      <option value="390">390 px (iPhone)</option>
+      <option value="430">430 px (large phone)</option>
+    </select>
+    <button id="reset">Reset sample data</button>
+    <span class="ms-auto small">← / → keys switch A and B</span>
+  </div>
+
+  <div class="proto-stage">
+    <div class="phone"><div id="app"></div></div>
+    <aside class="proto-side">
+      <p class="mb-2"><b>Question:</b> which UI convention should StrengthTrack use — <b>A</b>, spacious minimalist cards with bottom sheets, or <b>B</b>, a dense training log with full-screen pages?</p>
+      <p class="mb-2">Both variants share the same in-memory sample data, so you can switch mid-task and compare the same screen. Nothing is saved; reloading resets everything.</p>
+      <p class="mb-1"><b>Try:</b></p>
+      <ul class="ps-3">
+        <li>Log Bench Press sets: type weight and reps, then check them. Bench set 1 (230 × 5) already shows a provisional PR.</li>
+        <li>Check a set with reps missing to see validation.</li>
+        <li>Uncheck or edit a set and watch the PR badges recalculate (state below).</li>
+        <li>Open an exercise's history, then go back: the workout is untouched.</li>
+        <li>Attach a real MP4/MOV from your computer (plays locally), or pick another file type to see the error.</li>
+        <li>Finish the workout, then find it in History and the new records under Exercises.</li>
+        <li>Start "Strength Block (old)" from Workout home (after finishing) to see the archived-exercise block.</li>
+      </ul>
+      <p class="mb-1"><b>State</b></p>
+      <pre id="state"></pre>
+    </aside>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="variant-a.js"></script>
+  <script src="variant-b.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

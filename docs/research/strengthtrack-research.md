@@ -575,7 +575,7 @@ class WorkoutTemplate(models.Model):
 
 class TemplateExercise(models.Model):
     template = models.ForeignKey(WorkoutTemplate, on_delete=models.CASCADE, related_name="items")
-    exercise = models.ForeignKey(Exercise, on_delete=models.CASCADE)   # see Open Questions (remaining)
+    exercise = models.ForeignKey(Exercise, on_delete=models.RESTRICT)  # delete only when unreferenced (decided)
     position = models.PositiveIntegerField()
     set_count = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
     rep_min = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
@@ -641,7 +641,7 @@ Notes on the sketch:
 - **Field ranges.** `DecimalField(max_digits=6, decimal_places=2)` allows 0.00–9999.99 lb (§8). The RPE precision `(3, 1)` assumes 0.5 steps; that is still to be settled (see "Details to Settle").
 - **Relationship summary.** One-to-many: user → templates, user → sessions, user → custom exercises, template → template exercises, session → session exercises, session exercise → sets. Many-to-many: templates ↔ exercises (through `TemplateExercise`) and sessions ↔ exercises (through `SessionExercise`).
 - **Archived exercises in templates (decided after review).** Archiving never changes workout history. A template that contains an archived exercise cannot be started until that exercise is removed or replaced; the Start action shows a clear message naming the archived exercise.
-- **Archive instead of delete.** In the delete view, check `SessionExercise.objects.filter(exercise=ex).exists()`. If history exists, set `is_archived = True`; otherwise delete. `RESTRICT` is the safety net that turns a missed check into an error rather than lost history. Exercise pickers filter `is_archived=False`.
+- **Archive instead of delete (decided in Session 4).** In the delete view, check whether any `SessionExercise` **or** `TemplateExercise` references the exercise. If either does, set `is_archived = True`; otherwise delete it permanently. `RESTRICT` on both foreign keys is the safety net, and it still allows account deletion because the user's templates and sessions are deleted in the same cascade. `RESTRICT` is the safety net that turns a missed check into an error rather than lost history. Exercise pickers filter `is_archived=False`.
 - **Copy on start.** First refuse to start if any template exercise is archived (see above). Then, inside `transaction.atomic()`:
   1. Create the session with the template's name.
   2. For each template item (`select_related("exercise")`), create a `SessionExercise` with copied position and targets.
@@ -794,7 +794,7 @@ def compute_records(user, exercise, exclude_session=None):
 Decided after review: the first qualifying set establishes a PR, and later badges must beat both the official record and earlier qualifying sets in the active session.
 
 1. When a set is checked in the active session, call `compute_records()`. It only reads finished sessions, so it returns the *official* records from before this session.
-2. Fold in the **earlier** completed sets of the same exercise in the active session, applying the same rules as `compute_records()`. "Earlier" is read here as a lower set number (`position`), because no check time is stored; confirm this reading during the PRD or prototype.
+2. Fold in the **earlier** completed sets of the same exercise in the active session, applying the same rules as `compute_records()`. "Earlier" means **the order in which sets were checked** (decided in Session 4), so each set needs a stored check order, such as a `completed_at` timestamp or a per-session counter set when the checkmark is tapped. Badges are recalculated whenever a set is edited or unchecked.
 3. Show the badge if the set **strictly exceeds** the combined value for any one record type, or if no value exists yet for that record type (the first qualifying set establishes a PR):
    - `most_reps` (any weight)
    - `heaviest` (weight > 0)
@@ -848,10 +848,10 @@ The user reviewed this research on December 3, 2026 and decided:
 
 **Correction after review:** the application must demonstrate both one-to-many and many-to-many relationships. Topic 5 now uses `ManyToManyField` with explicit intermediary models for templates ↔ exercises and sessions ↔ exercises, keeping the `position` fields and all other approved requirements.
 
-**Remaining minor questions** (to settle in the prototype or PRD):
+**Resolved at the start of Session 4 (UI prototyping):**
 
-- Whether deleting a custom exercise that has *no* workout history also removes it from templates (the sketch uses `CASCADE`, which does).
-- Whether "earlier qualifying sets" means a lower set number (the reading used in topic 6) or the order in which sets were checked.
+- A custom exercise can be permanently deleted only if no workout history or template references it; otherwise it is archived. `TemplateExercise.exercise` therefore uses `RESTRICT` instead of `CASCADE`.
+- "Earlier qualifying sets" for provisional PR badges means the order in which sets were checked. Badges are recalculated when sets are edited or unchecked.
 
 ## Items Not Verified
 

@@ -1,6 +1,6 @@
 # StrengthTrack Design Decisions
 
-Approved through a `/grill-me` design interview on December 3, 2026 (Session 2 in `PROMPTS.md`), and updated with decisions made after reviewing the technical research the same day (Session 3, `docs/research/strengthtrack-research.md`).
+Approved through a `/grill-me` design interview on December 3, 2026 (Session 2 in `PROMPTS.md`), and updated with decisions made after reviewing the technical research the same day (Session 3, `docs/research/strengthtrack-research.md`) and at the start of UI prototyping (Session 4).
 
 ## Guiding Principle: Simplicity
 
@@ -92,7 +92,7 @@ Users can add or remove sets during a session without modifying the template.
 - Exercise names are case-insensitively unique among the exercises available to that user (built-in plus their own custom exercises).
 - Users can search exercises by name and filter by muscle group and equipment type.
 - Custom exercises are editable.
-- Custom exercises with workout history are **archived** rather than deleted, preserving history and personal records. Archived exercises are hidden from exercise pickers and can be restored.
+- A custom exercise can be **permanently deleted only if it is not referenced by any workout history or template**. Otherwise it is **archived**, preserving history and personal records. Archived exercises are hidden from exercise pickers and can be restored.
 - A template containing an archived exercise cannot be started until that exercise is removed or replaced. The app shows a clear message naming the archived exercise.
 
 ## 7. Personal Records
@@ -117,7 +117,8 @@ Other rules:
 - A new record must **exceed** the previous record. A tie is not a new record.
 - A new-PR badge appears when a user completes a set that exceeds their previous record. The record becomes official only when the session is finished.
 - The first qualifying set for a record establishes a PR.
-- Within an active session, later badges require beating both the official record and earlier qualifying sets in that session.
+- Within an active session, later badges require beating both the official record and earlier qualifying sets in that session. "Earlier" means **the order in which sets were checked**, not set number.
+- Provisional badges are recalculated whenever a set is edited or unchecked.
 - Personal records are calculated from completed sets in completed sessions and automatically reflect edits or deletions to workout history.
 - Personal records are accessed through individual exercises, not a separate navigation tab.
 
@@ -202,6 +203,30 @@ Exercises are reordered with simple **up and down buttons** in both templates an
 
 **Excluded:** drag-and-drop.
 
+## Approved UI Design: Option A, Minimalist Cards
+
+Selected by the user on December 3, 2026, after comparing two prototypes (Session 4). Both prototypes are kept in `docs/prototypes/` (`index.html`) as evidence of the comparison.
+
+Option A conventions:
+
+- **Theme:** dark only. Black and charcoal grey backgrounds, dark grey cards and input fields, white and light grey text, subtle borders, and clean system typography. Green is used only for completed sets and personal records; red only for errors and destructive actions. No gradients, unnecessary graphics, excessive animations, or bright colors.
+- **Layout:** one card per exercise (and per template, workout, and library item), with comfortable spacing.
+- **Set rows:** large inputs (16px text) for weight, reps, and RPE, the previous-performance column, a small video button, and a **separate checkmark button** on each set. Completed rows are tinted green; new PRs show a small green label under the row.
+- **Panels:** exercise history and records, video attachments, and the exercise picker open as **slide-up bottom sheets** over the current screen, so the workout stays in view. Confirmations use a small centered dialog.
+- **Navigation:** three bottom tabs with an icon and a label (Workout, History, Exercises), and an account icon in the header.
+- **Primary buttons:** light (near-white) buttons with dark text. Destructive actions use red text or a red outline.
+
+User's reasons for choosing Option A:
+
+- The card-based layout is clean and organized.
+- Larger inputs make logging workouts easier on a phone.
+- Separate completion checkmarks make tracking sets more intuitive.
+- The black and charcoal grey theme matches the preferred appearance.
+- Slide-up panels give access to information without leaving the workout.
+- The interface feels professional without being overwhelming.
+
+Option B (compact training log) was not selected.
+
 ## 14. Testing and Verification
 
 - Use Django's built-in test runner (`manage.py test`).
@@ -232,8 +257,6 @@ Development process:
 
 These smaller details are not yet decided:
 
-- Whether deleting a custom exercise with no workout history also removes it from templates.
-- Whether "earlier qualifying sets" for the PR badge means a lower set number or the order in which sets were checked.
 
 - The valid RPE range and step (for example, 1–10 in 0.5 steps).
 - Validation for rep and RPE ranges (for example, the minimum must not exceed the maximum).
