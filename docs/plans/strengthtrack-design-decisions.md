@@ -1,0 +1,228 @@
+# StrengthTrack Design Decisions
+
+Approved through a `/grill-me` design interview on December 3, 2026 (Session 2 in `PROMPTS.md`).
+
+## Guiding Principle: Simplicity
+
+StrengthTrack must be a clean, minimal, mobile-first application that is easy to use between sets at the gym. Users should not feel overwhelmed by excessive features, statistics, buttons, or navigation options.
+
+The core purpose is to:
+
+- Create workouts
+- Log sets
+- View previous performance
+- Review workout history
+- Upload lifting videos
+
+For every design decision, favor the simplest practical solution that meets this core purpose. Leave out features that add significant complexity without meaningful value.
+
+## 1. Workouts: Templates and Sessions
+
+- A **template** is a reusable, named workout plan (for example, "Push Day").
+- A **session** is one logged occurrence of a workout.
+- Users can start a session from a template or start an empty session.
+- A session takes a copy of the template's contents when it starts. Changes made during a session do not change the template.
+- Editing a template does not change past workout history.
+- Previous performance is looked up **per exercise**, regardless of which template the exercise was performed in.
+
+## 2. Template Contents
+
+Each exercise in a template has:
+
+- A planned set count
+- A rep target: a single number (for example, 5) or a range (for example, 10–15)
+- An optional target RPE: a single value (for example, 8) or a range (for example, 7–8)
+
+Starting a session from a template automatically generates the planned set rows. Each row displays previous performance alongside the actual weight, reps, and RPE fields.
+
+Users can add or remove sets during a session without modifying the template.
+
+**Excluded:** prescribed weights, percentages, and automatic progression rules. Users decide based on previous performance.
+
+## 3. Previous Performance
+
+- Each set row displays the weight, reps, and RPE of the **corresponding set number** from the most recent **completed session** containing that exercise, regardless of template.
+- The exercise header displays the date of that previous session.
+- An exercise history panel shows the last five completed sessions for the exercise and its personal records. Opening it never loses current workout progress.
+- Only completed (checked) sets count. Skipped sets, blank rows, and unfinished sessions do not count.
+- If there is no corresponding previous set or no exercise history, display a dash (—).
+
+## 4. Completing Sets
+
+- Each set has a checkmark the user selects manually after completing the set.
+- A set can be checked only when weight and reps are valid:
+  - Weight: zero or greater
+  - Reps: a positive whole number
+  - RPE: optional
+- Completed sets are visually distinguished from incomplete sets.
+- During an active workout, users can uncheck and edit sets to correct mistakes.
+- Unchecked sets do not count toward previous performance or personal records, even if their fields contain values.
+
+**Excluded:** automatically copying previous performance into set fields, and automatically marking sets as completed.
+
+## 5. Session Lifecycle
+
+- Users can start a session from a template or create an empty session.
+- Users can have only **one active session** at a time.
+- Workout progress saves automatically, so users can close the application and resume later.
+- The home screen displays a Resume Workout button when a session is active.
+- Users must explicitly **finish** or **discard** a session.
+  - Finishing requires at least one completed set.
+  - Discarding requires confirmation.
+- Completed sessions can be edited or deleted from workout history. Deleting requires confirmation.
+- Personal records and previous performance automatically reflect changes to completed sessions.
+
+**Excluded:** automatic session expiration and background timers.
+
+## 6. Exercise Library
+
+- Approximately **75 built-in exercises**, shared by all users and read-only.
+- Users can create **private custom exercises** with:
+  - Exercise name
+  - Muscle group
+  - Equipment type
+  - Optional description
+- Exercise names are case-insensitively unique among the exercises available to that user (built-in plus their own custom exercises).
+- Users can search exercises by name and filter by muscle group and equipment type.
+- Custom exercises are editable.
+- Custom exercises with workout history are **archived** rather than deleted, preserving history and personal records. Archived exercises are hidden from exercise pickers and can be restored.
+
+## 7. Personal Records
+
+Personal records per exercise:
+
+- Heaviest weight lifted
+- Heaviest weight for each exact rep count from 1 to 12
+- Most reps completed in a single set
+- Estimated 1RM, clearly labeled as an estimate
+
+Estimated 1RM rules:
+
+- Single-rep sets use the actual weight.
+- Sets of 2–10 reps use the Epley formula: `weight × (1 + reps / 30)`.
+- Sets above 10 reps do not produce an estimate.
+
+Other rules:
+
+- RPE does not affect personal records.
+- Zero-weight sets count toward the most-reps record but not toward weight-based records.
+- A new record must **exceed** the previous record. A tie is not a new record.
+- A new-PR badge appears when a user completes a set that exceeds their previous record. The record becomes official only when the session is finished.
+- Personal records are calculated from completed sets in completed sessions and automatically reflect edits or deletions to workout history.
+- Personal records are accessed through individual exercises, not a separate navigation tab.
+
+**Excluded:** advanced analytics and graphs. Keep the personal records interface simple.
+
+## 8. Weight Units
+
+- **Pounds only.**
+- Weights are nonnegative, with up to two decimal places (for example, 1.25 lb and 2.5 lb).
+- Weights are stored exactly as entered.
+- Zero is allowed for bodyweight exercises.
+
+**Excluded:** kilogram support, unit conversions, and unit preferences.
+
+## 9. Lift Videos
+
+- One optional video per set.
+- Videos can be uploaded during an active session or afterward through workout history.
+- Supported formats: MP4 and MOV. Maximum size: 100 MB. File type and size are validated on the server.
+- Users can play, replace, and remove their videos.
+- Videos are private and accessible only to their owner, including through direct URLs.
+- Video files are deleted when their set or session is deleted.
+- Each set has a small video attachment button. Playback uses the browser's built-in video player.
+
+**Excluded:** video compression, conversion, thumbnails, custom recording tools, and advanced video analysis.
+
+## 10. Accounts
+
+- Users register and log in with an email address and password.
+- Email addresses are unique and case-insensitive.
+- Use Django's authentication system, password hashing, and password validators.
+- Users stay logged in for 30 days unless they log out manually.
+- Account settings allow users to change their password or delete their account.
+- Account deletion requires password confirmation and removes all associated user data and videos.
+- Users can access only their own workouts, templates, custom exercises, personal records, and videos.
+
+**Excluded:** email verification, password recovery emails, social login, usernames, profile pictures, and unnecessary profile settings.
+
+## 11. Frontend Architecture
+
+- Django templates with **HTMX**, in one Django codebase.
+- **Bootstrap** for styling and responsive layouts.
+- The interface is clean, minimal, professional, and mobile-first.
+- HTMX handles automatic saving, completing sets, adding and removing sets, exercise searching, and viewing exercise history without unnecessary page reloads.
+- Provide clear feedback when changes are saved and when validation errors occur.
+- Keep custom JavaScript to a minimum.
+
+**Excluded:** PWA support, a home-screen manifest, offline functionality, React, and a separate frontend.
+
+## 12. Database, Storage, and Hosting
+
+- **SQLite** database.
+- Videos are stored locally in a private media directory.
+- Videos are served through an authenticated Django view that verifies ownership.
+- The database, uploaded videos, and sensitive configuration are excluded from Git.
+- Use Django's standard file-storage system so future deployment remains possible.
+- `README.md` provides clear local setup instructions and sample data.
+
+**Excluded:** cloud hosting, cloud storage, PostgreSQL, and deployment infrastructure.
+
+## 13. Screens and Navigation
+
+Three primary navigation tabs:
+
+- **Workout:** lists templates, each with Start and a small menu for Edit and Delete, plus New Template and Empty Workout actions. When a session is active, the Workout tab opens directly into that session.
+- **History:** completed sessions, newest first. Sessions can be viewed, edited, deleted, and given videos.
+- **Exercises:** the exercise library with search and filters. Each exercise shows its history and personal records.
+
+Account settings are reached through a small icon in the header.
+
+Active workout screen:
+
+- **Header:** session name, Finish button, and Discard in a menu.
+- **One card per exercise:** exercise name, previous session date, a history button, and set rows showing set number, previous performance, weight, reps, RPE, video button, and checkmark.
+- **Card footer:** Add Set button.
+- **Bottom of the page:** Add Exercise button (opens exercise search).
+- Exercises can be removed and reordered within the session.
+- The screen must remain readable on smaller phones without horizontal scrolling.
+
+Exercises are reordered with simple **up and down buttons** in both templates and active sessions.
+
+**Excluded:** drag-and-drop.
+
+## 14. Testing and Verification
+
+- Use Django's built-in test runner (`manage.py test`).
+- Follow test-driven development using the `/tdd` skill where appropriate.
+- Test core business logic, validation, authentication, authorization, and video privacy.
+- Run Ruff linting and formatting checks.
+- Perform manual browser verification, including mobile layouts and HTMX interactions.
+- Record actual verification results in `docs/verification/`.
+
+Development process:
+
+- Complete, test, and manually verify each implementation phase before starting the next phase.
+- Commit and push each completed phase.
+- Document significant corrections made after manual verification.
+
+**Excluded:** pytest, Playwright, Selenium, and other unnecessary testing dependencies.
+
+## Known Limitations
+
+- No self-service password recovery. A forgotten password must be reset by an administrator through the Django admin.
+- Local-only operation. The application is not publicly deployed.
+
+## Potential Future Enhancements
+
+- Public deployment.
+
+## Details to Settle During PRD and Planning
+
+The interview did not specify these smaller details:
+
+- The valid RPE range and step (for example, 1–10 in 0.5 steps).
+- Validation for rep and RPE ranges (for example, the minimum must not exceed the maximum).
+- The list of muscle groups and equipment types.
+- The contents of the approximately 75 built-in exercises.
+- What the sample data in `README.md` contains and how it is loaded.

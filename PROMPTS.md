@@ -64,3 +64,84 @@ Checked in the repository while updating this log:
 #### Next Steps
 
 - Plan the application (for example, write a PRD and break it into an implementation plan) before writing any application code.
+
+---
+
+### Session 2: StrengthTrack Design Interview
+
+**Date:** December 3, 2026
+
+**AI Tool:** Claude Code (`/grill-me` skill)
+
+#### Prompts Used
+
+- Before the interview: "Yes, commit the update to PROMPTS.md and push it to GitHub. Verify that the working tree is clean afterward. Do not begin implementing the application yet."
+- Interview start:
+
+  > /grill-me
+  >
+  > I want to build a strength training application called StrengthTrack. I have been involved in strength training for over six years, and I want to create an application that I would personally enjoy using at the gym.
+  >
+  > I want users to be able to create and name their own workouts, select exercises, and record their sets, reps, weight, and RPE. I want users to be able to see what they did the previous time they performed an exercise so they can track progressive overload.
+  >
+  > I also want users to be able to upload videos of their lifts and attach them to specific sets so they can review their form and technique.
+  >
+  > Users should have their own private accounts, be able to review their workout history, create custom exercises, and track personal records.
+  >
+  > I want the application to look professional and be easy to use on a phone while working out.
+  >
+  > Ask me one question at a time, provide options, explain your recommendation, and wait for my approval before moving to the next question. Do not begin implementation yet.
+
+- For each of the 14 questions, an approval prompt choosing an option and adding specific requirements or exclusions (recorded under Decisions below).
+- Simplicity directive, given before answering Question 8:
+
+  > Before continuing, I want to emphasize that simplicity is a major priority for StrengthTrack. [...] For all remaining design decisions, favor the simplest practical solution that meets the application's core purpose. Avoid overengineering and unnecessary scope expansion. If a feature adds significant complexity without providing meaningful value, recommend leaving it out. Keep the remaining grill-me questions focused on essential decisions.
+
+- Closing prompt: conclude the interview, save the approved design decisions to `docs/plans/strengthtrack-design-decisions.md`, update `PROMPTS.md` with this session, and do not begin implementation or generate the PRD. Wait for approval before proceeding to research.
+
+#### Work Completed
+
+- Committed and pushed the Session 1 `PROMPTS.md` update (commit `bcdf0f0`). `git status` afterward showed a clean working tree, in sync with `origin/main`.
+- Conducted a 14-question `/grill-me` design interview, one question at a time, with options and a recommendation for each.
+- Saved all approved decisions to `docs/plans/strengthtrack-design-decisions.md`.
+- Updated `PROMPTS.md` with this session.
+
+#### Decisions
+
+Full details are in `docs/plans/strengthtrack-design-decisions.md`. Summary of the 14 questions:
+
+1. **What is a "workout"?** Option B: reusable templates plus logged sessions. Sessions and templates do not change each other. Previous performance is looked up per exercise across all templates.
+2. **How detailed is a template?** Option B: each exercise has a set count, a rep target (a single number or a range), and an optional target RPE (a single value or a range). Starting a session generates set rows. Sets can be added or removed without changing the template. No prescribed weights, percentages, or progression rules.
+3. **What does previous performance show?** Option C: per-row matching to the most recent completed session, the previous session date in the exercise header, and a history panel with the last five sessions and PRs. Only completed sets count. A dash appears when there is no previous data.
+4. **When is a set completed?** Option B: a manual checkmark. Weight (≥ 0) and reps (positive whole number) must be valid, and RPE is optional. Sets can be unchecked and edited during a workout. No auto-copy or auto-check.
+5. **How does a session start and end?** Option A: start from a template or empty, one active session at a time, auto-saved progress, Resume Workout button, explicit Finish (requires at least one completed set) or Discard (confirmed). Completed sessions can be edited or deleted. No expiration or timers.
+6. **Where do exercises come from?** Option B: about 75 shared, read-only built-in exercises, plus private custom exercises (name, muscle group, equipment, optional description) with case-insensitively unique names, search, and filters. Custom exercises with history are archived and can be restored.
+7. **What counts as a personal record?** Option C: heaviest weight, best weight for each rep count from 1 to 12, most reps, and a labeled estimated 1RM (Epley for 2–10 reps, actual weight for singles). RPE is ignored. Zero-weight sets count only for most reps. The badge shows when a set is checked, and the record becomes official when the session finishes. No graphs.
+8. **How are weight units handled?** Option A: pounds only, nonnegative, up to two decimal places, stored exactly as entered. No kilograms or conversion.
+9. **How do lift videos work?** Option A: one optional video per set, uploaded during or after a workout, MP4 or MOV up to 100 MB (validated on the server), private to the owner including direct URLs, deleted along with the set or session. No processing or analysis tools.
+10. **How do accounts work?** Option A: Django authentication with email and password, unique case-insensitive emails, 30-day login sessions, password change, and account deletion with password confirmation. No email features, social login, or profile extras.
+11. **How are pages built?** Option B: Django templates with HTMX and Bootstrap, in one codebase, with minimal custom JavaScript. No PWA, manifest, offline mode, or React.
+12. **Where does the app run and store data?** Option A: local only with SQLite, private local video storage served through an ownership-checked view, Django's standard file storage, and README setup instructions with sample data. No cloud or deployment.
+13. **What screens and navigation?** Option B: three tabs (Workout, History, Exercises), with templates managed on the Workout tab, account settings behind a header icon, and PRs reached through individual exercises. The active workout layout uses exercise cards and up/down reordering, with no horizontal scrolling on small phones.
+14. **How is the app tested?** Option A: Django's test runner, TDD with `/tdd` where appropriate, Ruff checks, manual mobile and HTMX verification recorded in `docs/verification/`. Each phase is completed, tested, verified, committed, and pushed before the next begins.
+
+#### Corrections and Changes
+
+Changes to Claude's original recommendations:
+
+- **Question 7 (personal records):** Claude recommended per-rep-count bests with an optional, labeled estimated 1RM. The user chose Option C (estimated 1RM included as a standard record) and added the following rules: Epley only for 2–10 reps, actual weight for singles, and PRs official only when the session finishes.
+- **Question 8 (weight units):** Claude first recommended a per-user lb/kg preference (Option B). After the user's simplicity directive, Claude revised the recommendation to pounds only with 0.5 lb increments. The user approved pounds only but changed the input rule to allow up to two decimal places (for example, 1.25 lb).
+- **Question 11 (frontend):** Claude recommended a minimal home-screen manifest. The user rejected it, along with all PWA and offline support, and added Bootstrap for styling.
+- **Question 5 (session lifecycle):** Claude proposed asking whether to discard a session with no checked sets. The user made it a requirement that finishing requires at least one completed set.
+
+Other corrections:
+
+- The user's first answer to Question 3 was cut off mid-sentence ("If"). Claude asked for the rest of the sentence before continuing, and the user resent the complete answer, which added the dash rule for missing previous data.
+
+Additions the user made beyond the recommendations are recorded in the Decisions section and the design decisions document.
+
+#### Next Steps
+
+- Wait for the user's approval before proceeding to research.
+- Then write the PRD with `/to-prd` and break it into an implementation plan with `/prd-to-plan`.
+- Settle the smaller open details listed in the design decisions document (RPE range, range validation, muscle group and equipment lists, built-in exercises, sample data).
