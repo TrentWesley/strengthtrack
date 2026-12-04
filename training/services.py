@@ -1,10 +1,19 @@
 """Business rules for the training app."""
 
-from django.db import transaction
-from django.db.models import Prefetch, Q
+from django.db import IntegrityError, transaction
+from django.db.models import F, Prefetch, Q
 from django.db.models.functions import Lower
+from django.utils import timezone
 
-from .models import Exercise, TemplateExercise, WorkoutTemplate
+from .models import (
+    Exercise,
+    SessionExercise,
+    SessionSet,
+    TemplateExercise,
+    WorkoutSession,
+    WorkoutTemplate,
+    plain_number,
+)
 
 TEMPLATE_ROW_FIELDS = (
     "exercise",
@@ -54,15 +63,15 @@ def restore_exercise(exercise):
 
 
 def exercise_is_in_use(exercise):
-    """True if a template uses the exercise. (Phase 4 adds workouts.)"""
-    return exercise.templates.exists()
+    """True if any template or any workout (active or finished) uses it."""
+    return exercise.templates.exists() or exercise.sessions.exists()
 
 
 def delete_or_archive_exercise(exercise):
     """Remove a custom exercise the user no longer needs, without losing history.
 
-    Unused: deleted permanently. In use: archived instead, so templates keep it
-    unchanged (same row, position, and targets); it can be restored later.
+    Unused: deleted permanently. In use: archived instead, so templates and
+    workouts keep it unchanged; it can be restored later.
     Returns "deleted" or "archived".
     """
     if exercise_is_in_use(exercise):
@@ -103,13 +112,6 @@ def user_templates(user):
         .prefetch_related(Prefetch("items", queryset=rows))
         .order_by(Lower("name"), "pk")
     )
-
-
-def plain_number(value):
-    """Show a stored decimal as typed: 8.0 -> "8", 7.5 -> "7.5"."""
-    if value is None:
-        return None
-    return str(value.quantize(1)) if value == value.to_integral() else str(value)
 
 
 def template_rows(template):
@@ -170,3 +172,166 @@ def save_template(user, template, name, rows):
         for position, row in enumerate(rows, start=1)
     )
     return template
+
+
+# ---------- workout sessions ----------
+
+
+class SessionError(Exception):
+    """A workout action that the rules refuse; the message is shown to the user."""
+
+
+def own_sessions(user):
+    return WorkoutSession.objects.filter(user=user)
+
+
+def own_active_sessions(user):
+    """Sessions the active-workout endpoints may change: the user's, unfinished."""
+    return own_sessions(user).filter(finished_at__isnull=True)
+
+
+def active_session(user):
+    return own_active_sessions(user).first()
+
+
+def own_active_sets(user, session_pk):
+    """Sets of the user's active session ``session_pk``."""
+    return SessionSet.objects.select_related("session_exercise__session").filter(
+        session_exercise__session__in=own_active_sessions(user),
+        session_exercise__session_id=session_pk,
+    )
+
+
+ACTIVE_SESSION_ERROR = "Finish or discard your current workout first."
+
+
+def _create_session(user, name):
+    """Create an active session, refusing if one is already active.
+
+    The database's one-active-session constraint is the backstop for a race
+    between the check and the insert.
+    """
+    if active_session(user):
+        raise SessionError(ACTIVE_SESSION_ERROR)
+    try:
+        with transaction.atomic():
+            return WorkoutSession.objects.create(user=user, name=name)
+    except IntegrityError:
+        raise SessionError(ACTIVE_SESSION_ERROR) from None
+
+
+@transaction.atomic
+def start_session(user, template):
+    """Start a workout from a template, as an independent copy (PRD 9.2).
+
+    Copies the name, exercises, order, and targets, and creates the planned
+    number of empty, unchecked sets. The template itself is never changed.
+    """
+    items = list(template.items.select_related("exercise").order_by("position"))
+    archived = next((i.exercise for i in items if i.exercise.is_archived), None)
+    if archived:
+        raise SessionError(
+            f"Remove or replace {archived.name} in this template before starting."
+        )
+    session = _create_session(user, template.name)
+    for item in items:
+        session_exercise = SessionExercise.objects.create(
+            session=session,
+            exercise=item.exercise,
+            position=item.position,
+            rep_min=item.rep_min,
+            rep_max=item.rep_max,
+            rpe_min=item.rpe_min,
+            rpe_max=item.rpe_max,
+        )
+        SessionSet.objects.bulk_create(
+            SessionSet(session_exercise=session_exercise, position=n)
+            for n in range(1, item.set_count + 1)
+        )
+    return session
+
+
+def start_empty_session(user):
+    return _create_session(user, "Workout")
+
+
+def session_cards(session):
+    """The session's exercises in order, each with its sets, in two queries."""
+    sets = SessionSet.objects.order_by("position")
+    return (
+        session.items.select_related("exercise")
+        .prefetch_related(Prefetch("sets", queryset=sets))
+        .order_by("position")
+    )
+
+
+def save_set_field(session_set, field, value):
+    """Autosave one validated field. A checked set must keep weight and reps."""
+    if session_set.is_completed and field in ("weight", "reps") and value is None:
+        raise SessionError(
+            "A checked set needs weight and reps. Uncheck it to clear them."
+        )
+    setattr(session_set, field, value)
+    session_set.save(update_fields=[field])
+
+
+@transaction.atomic
+def toggle_set(session_set):
+    """Check a set (needs weight and reps) or uncheck it.
+
+    Checking takes the session's next check number, so sets keep the order in
+    which they were done. Unchecking keeps the entered values.
+    """
+    if session_set.is_completed:
+        session_set.is_completed = False
+        session_set.completed_order = None
+    else:
+        if session_set.weight is None or session_set.reps is None:
+            raise SessionError("Enter weight and reps before checking this set.")
+        session_id = session_set.session_exercise.session_id
+        WorkoutSession.objects.filter(pk=session_id).update(
+            check_counter=F("check_counter") + 1
+        )
+        session_set.is_completed = True
+        session_set.completed_order = WorkoutSession.objects.values_list(
+            "check_counter", flat=True
+        ).get(pk=session_id)
+    session_set.save(update_fields=["is_completed", "completed_order"])
+
+
+def rename_session(session, name):
+    session.name = name
+    session.save(update_fields=["name"])
+
+
+@transaction.atomic
+def finish_session(session):
+    """Finish a workout (PRD 9.2), all in one transaction.
+
+    Needs at least one checked set. Deletes unchecked sets and exercises left
+    with no sets, renumbers what remains 1..n (values and check order are kept),
+    and records the finish time.
+    """
+    sets = SessionSet.objects.filter(session_exercise__session=session)
+    if not sets.filter(is_completed=True).exists():
+        raise SessionError("Check at least one set before finishing.")
+    sets.filter(is_completed=False).delete()
+    session.items.filter(sets__isnull=True).delete()
+    renumber(session.items.order_by("position"))
+    for item in session.items.all():
+        renumber(item.sets.order_by("position"))
+    session.finished_at = timezone.now()
+    session.save(update_fields=["finished_at"])
+
+
+def renumber(rows):
+    """Give ordered rows contiguous positions 1..n."""
+    rows = list(rows)
+    for position, row in enumerate(rows, start=1):
+        row.position = position
+    if rows:
+        type(rows[0]).objects.bulk_update(rows, ["position"])
+
+
+def discard_session(session):
+    session.delete()

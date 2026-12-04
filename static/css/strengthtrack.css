@@ -118,6 +118,7 @@ textarea.st-input.form-control { height: auto; min-height: 90px; }
 .st-btn-sm { padding: 7px 12px; font-size: 14px; }
 .st-btn-secondary { background: var(--st-field); color: var(--st-text); border: 1px solid var(--st-line2); border-radius: 10px; padding: 11px 16px; font-weight: 600; }
 .st-btn-secondary:hover { background: #2b2c31; color: var(--st-text); }
+.st-btn-ghost:disabled { color: var(--st-dim); border-color: var(--st-line); opacity: .6; }
 .st-btn-secondary:disabled { background: var(--st-field); color: var(--st-dim); border-color: var(--st-line); }
 .st-ex-list { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; color: var(--st-muted); font-size: 14px; }
 .st-archived { text-decoration: line-through; color: var(--st-dim); }
@@ -130,6 +131,37 @@ textarea.st-input.form-control { height: auto; min-height: 90px; }
 .st-cell.form-control { min-width: 0; height: 42px; padding: 6px 4px; border-radius: 8px; background-color: var(--st-field); border-color: var(--st-line2); color: var(--st-text); font-size: 16px; text-align: center; }
 .st-cell.form-control:focus { background-color: var(--st-field); color: var(--st-text); border-color: #5a5c63; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.10); }
 .st-cell[aria-invalid="true"] { border-color: var(--st-red); }
+/* Placeholders (e.g. the target reps) must not look like saved values. */
+.st-cell.form-control::placeholder { color: var(--st-dim); opacity: .55; }
 .st-sheet.offcanvas-bottom { height: 80dvh; max-width: 640px; margin: 0 auto; background: var(--st-bg2); border-top: 1px solid var(--st-line2); border-radius: 16px 16px 0 0; }
 .st-pick { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 10px 4px; background: none; border: 0; border-top: 1px solid var(--st-line); color: var(--st-text); font-size: 16px; text-align: left; }
 .st-pick-added { color: var(--st-dim); }
+
+/* ---------- active workout ---------- */
+.st-resume { display: flex; align-items: center; gap: 10px; text-decoration: none; border-color: #3a3c41; background: #1d1f22; }
+.st-title-input { display: block; width: 100%; min-width: 0; padding: 0; margin: 0; border: 0; border-bottom: 1px dashed transparent; background: transparent; color: var(--st-text); font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
+.st-title-input:focus { outline: none; border-bottom-color: var(--st-line2); }
+.st-title-input[aria-invalid="true"] { border-bottom-color: var(--st-red); }
+.st-sub { display: block; font-size: 13px; font-weight: 400; color: var(--st-muted); }
+.st-save-status.st-saved { color: var(--st-green); }
+.st-save-status.st-not-saved { color: var(--st-red); }
+.st-ex { padding: 12px 10px; }
+.st-grid { display: grid; grid-template-columns: 20px minmax(0, 1fr) 56px 42px 42px 32px 40px; gap: 4px; align-items: center; }
+.st-grid-head { margin: 10px 0 4px; font-size: 11px; color: var(--st-dim); text-transform: uppercase; letter-spacing: .04em; }
+.st-grid-head span:nth-child(n+3) { text-align: center; }
+.st-row { padding: 4px 0; border-radius: 10px; }
+.st-set.done .st-row { background: var(--st-green-dim); }
+.st-setno { font-size: 14px; color: var(--st-muted); text-align: center; font-weight: 600; }
+.st-prev { font-size: 12px; color: var(--st-muted); line-height: 1.25; overflow-wrap: anywhere; }
+.st-grid .st-cell.form-control { height: 40px; padding: 0 2px; }
+.st-set.done .st-cell.form-control { background-color: transparent; border-color: transparent; }
+.st-set.done .st-cell.form-control:focus { border-color: #5a5c63; }
+.st-vid { width: 32px; height: 40px; border: 0; background: transparent; }
+.st-vid:disabled { opacity: .35; }
+.st-check { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--st-line2); background: var(--st-field); color: var(--st-dim); display: inline-flex; align-items: center; justify-content: center; }
+.st-check.on { background: var(--st-green); border-color: var(--st-green); color: #07120b; }
+.st-set-errors:empty { display: none; }
+.st-set-errors { margin: 2px 0 6px 24px; }
+.st-sets-inline { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.st-sets-inline span { font-size: 13px; background: var(--st-field); border-radius: 8px; padding: 3px 8px; }
+#name-errors:empty { display: none; }

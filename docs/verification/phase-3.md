@@ -36,7 +36,7 @@
 | At least one exercise | Yes | No (spans several rows) |
 | No exercise twice in a template | Yes | Yes (`template_exercise_unique`) |
 | Unique positions | Set by Save | Yes (`template_position_unique`) |
-| Template name required, ≤ 100 characters | Yes | Length only |
+| Template name required, ≤ 100 characters | Yes | No (SQLite does not enforce the length; corrected in Session 11) |
 | Own templates only; visible exercises only; archived only if already in the template | Yes (server-side scoped lookups) | No |
 
 ### Other checks by Claude

@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% load training_extras %}
+{% block title %}{{ session.name }}{% endblock %}
+{% block back %}<a class="st-icon-btn" href="{% url 'training:workout' %}?list" aria-label="Back to templates">{% include "icons/back.svg" %}</a>{% endblock %}
+{% block heading %}
+<label class="visually-hidden" for="workout-name">Workout name</label>
+<input class="st-title-input" id="workout-name" name="name" value="{{ session.name }}" maxlength="100" autocomplete="off"
+       hx-post="{% url 'training:session-rename' session.pk %}" hx-trigger="change" hx-target="#name-errors" hx-sync="#session-page:queue all"
+       hx-on::after-request="this.setAttribute('aria-invalid', event.detail.xhr.status === 422)">
+<span class="st-sub">Started {{ session.started_at|time:"g:i A" }} · <span id="save-status" class="st-save-status">Autosave on</span></span>
+{% endblock %}
+{% block header_actions %}
+<div class="dropdown">
+  <button class="st-icon-btn border-0 bg-transparent" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Workout options">{% include "icons/more.svg" %}</button>
+  <ul class="dropdown-menu dropdown-menu-end st-menu">
+    <li><button type="button" class="dropdown-item st-danger-text" data-bs-toggle="modal" data-bs-target="#discard-dialog">Discard workout</button></li>
+  </ul>
+</div>
+<button type="button" class="btn st-btn-primary st-btn-sm" data-bs-toggle="modal" data-bs-target="#finish-dialog">Finish</button>
+{% endblock %}
+{% block content %}
+{# Every request on this page (autosave, check, rename, Finish) waits in one queue, #}
+{# so a value typed just before tapping ✓ or Finish is saved first. #}
+<div id="session-page">
+<div class="st-error mb-2" id="name-errors" role="alert"></div>
+{% for item in cards %}
+<section class="st-card st-ex" aria-labelledby="ex-{{ item.pk }}">
+  <div class="st-card-title" id="ex-{{ item.pk }}">{{ item.exercise.name }}</div>
+  <div class="st-muted small">{% if item.target_text %}{{ item.target_text }} · {% endif %}No previous workout</div>
+  <div class="st-grid st-grid-head" aria-hidden="true"><span>Set</span><span>Previous</span><span>lb</span><span>Reps</span><span>RPE</span><span></span><span></span></div>
+  {% for set in item.sets.all %}{% partial set_row %}{% endfor %}
+</section>
+{% empty %}
+<div class="st-empty">No exercises yet.</div>
+{% endfor %}
+<p class="st-hint text-center mt-3">Your progress saves automatically. You can close the app and resume later.</p>
+</div>
+
+<div class="modal fade" id="finish-dialog" tabindex="-1" aria-labelledby="finish-dialog-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content st-dialog">
+      <div class="modal-body">
+        <h2 class="st-card-title mb-2" id="finish-dialog-title">Finish workout?</h2>
+        <p class="st-muted mb-3">Only checked sets are saved. <strong class="text-white">Unchecked sets will be discarded.</strong></p>
+        <form method="post" action="{% url 'training:session-finish' session.pk %}" class="d-flex gap-2"
+              hx-post="{% url 'training:session-finish' session.pk %}" hx-sync="#session-page:queue all">
+          {% csrf_token %}
+          <button type="button" class="btn st-btn-ghost flex-grow-1" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn st-btn-primary flex-grow-1">Finish</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal fade" id="discard-dialog" tabindex="-1" aria-labelledby="discard-dialog-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content st-dialog">
+      <div class="modal-body">
+        <h2 class="st-card-title mb-2" id="discard-dialog-title">Discard workout?</h2>
+        <p class="st-muted mb-3">This workout and all its sets will be deleted. Your templates and past workouts are not affected.</p>
+        <form method="post" action="{% url 'training:session-discard' session.pk %}" class="d-flex gap-2">
+          {% csrf_token %}
+          <button type="button" class="btn st-btn-ghost flex-grow-1" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn st-btn-danger flex-grow-1">Discard</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% partialdef set_row %}
+<div class="st-set{% if set.is_completed %} done{% endif %}" id="set-{{ set.pk }}">
+  <div class="st-grid st-row">
+    <span class="st-setno">{{ set.position }}</span>
+    <span class="st-prev">—</span>
+    {% url 'training:set-update' session.pk set.pk as save_url %}
+    <input class="form-control st-cell" name="weight" inputmode="decimal" autocomplete="off" value="{{ set.weight|plain }}" aria-label="Set {{ set.position }} weight in pounds"
+           hx-post="{{ save_url }}" hx-trigger="change" hx-target="#set-{{ set.pk }}-errors" hx-sync="#session-page:queue all"
+           hx-on::after-request="this.setAttribute('aria-invalid', event.detail.xhr.status === 422)">
+    <input class="form-control st-cell" name="reps" inputmode="numeric" autocomplete="off" value="{{ set.reps|default_if_none:'' }}" placeholder="{{ set.session_exercise.rep_min|default_if_none:'' }}" aria-label="Set {{ set.position }} reps"
+           hx-post="{{ save_url }}" hx-trigger="change" hx-target="#set-{{ set.pk }}-errors" hx-sync="#session-page:queue all"
+           hx-on::after-request="this.setAttribute('aria-invalid', event.detail.xhr.status === 422)">
+    <input class="form-control st-cell" name="rpe" inputmode="decimal" autocomplete="off" value="{{ set.rpe|plain }}" aria-label="Set {{ set.position }} RPE (optional)"
+           hx-post="{{ save_url }}" hx-trigger="change" hx-target="#set-{{ set.pk }}-errors" hx-sync="#session-page:queue all"
+           hx-on::after-request="this.setAttribute('aria-invalid', event.detail.xhr.status === 422)">
+    <button type="button" class="st-icon-btn st-vid" disabled aria-label="Video (not available yet)">{% include "icons/video.svg" %}</button>
+    <button type="button" class="st-check{% if set.is_completed %} on{% endif %}" aria-pressed="{{ set.is_completed|yesno:'true,false' }}"
+            aria-label="{% if set.is_completed %}Uncheck{% else %}Complete{% endif %} set {{ set.position }}"
+            hx-post="{% url 'training:set-check' session.pk set.pk %}" hx-target="#set-{{ set.pk }}" hx-swap="outerHTML" hx-sync="#session-page:queue all">{% include "icons/check.svg" %}</button>
+  </div>
+  <div class="st-error st-set-errors" id="set-{{ set.pk }}-errors" role="alert">{% for e in row_errors %}<div>{{ e }}</div>{% endfor %}</div>
+</div>
+{% endpartialdef %}
+
+{% partialdef autosave %}
+{% for e in errors %}<div>{{ e }}</div>{% endfor %}
+<span id="save-status" class="st-save-status{% if saved %} st-saved{% else %} st-not-saved{% endif %}" hx-swap-oob="true">{% if saved %}Saved{% else %}Not saved{% endif %}</span>
+{% endpartialdef %}

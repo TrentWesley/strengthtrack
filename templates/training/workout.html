@@ -2,6 +2,15 @@
 {% block title %}Workout{% endblock %}
 {% block heading %}Workout{% endblock %}
 {% block content %}
+{% if active %}
+<a class="st-card st-resume" href="{% url 'training:session-detail' active.pk %}">
+  <div class="flex-grow-1 min-w-0">
+    <div class="st-card-title">Resume workout</div>
+    <div class="st-muted small">{{ active.name }} · started {{ active.started_at|time:"g:i A" }}</div>
+  </div>
+  <span class="st-chev" aria-hidden="true">›</span>
+</a>
+{% endif %}
 <div class="st-section-head">
   <h2 class="st-h2 mb-0">Templates</h2>
   <a class="btn st-btn-ghost st-btn-sm" href="{% url 'training:template-create' %}">+ New template</a>
@@ -24,8 +33,10 @@
   </div>
   <div class="st-ex-list">{% for item in items %}<span{% if item.exercise.is_archived %} class="st-archived"{% endif %}>{{ item.exercise.name }}{% if item.exercise.is_archived %} (archived){% endif %}</span>{% endfor %}</div>
   {% if template.has_archived %}<div class="st-warn">Remove or replace archived exercises before starting.</div>{% endif %}
-  {# Starting a workout is wired in Phase 4. #}
-  <button type="button" class="btn st-btn-secondary w-100 mt-3" disabled>Start workout</button>
+  <form method="post" action="{% url 'training:session-start' template.pk %}">
+    {% csrf_token %}
+    <button type="submit" class="btn st-btn-secondary w-100 mt-3"{% if active or template.has_archived %} disabled{% endif %}>Start workout</button>
+  </form>
 </div>
 
 <div class="modal fade" id="delete-template-{{ template.pk }}" tabindex="-1" aria-labelledby="delete-template-{{ template.pk }}-title" aria-hidden="true">
@@ -47,4 +58,9 @@
 {% empty %}
 <div class="st-empty">No templates yet.<br>Create one to plan your training.</div>
 {% endfor %}
+<form method="post" action="{% url 'training:session-start-empty' %}">
+  {% csrf_token %}
+  <button type="submit" class="btn st-btn-ghost w-100 mt-2"{% if active %} disabled{% endif %}>Start an empty workout</button>
+</form>
+{% if active %}<p class="st-hint text-center">Finish or discard your current workout to start another.</p>{% endif %}
 {% endblock %}

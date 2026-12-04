@@ -1,7 +1,9 @@
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models.functions import Lower
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils.cache import patch_vary_headers
 from django.views.decorators.http import require_POST
 
@@ -9,8 +11,10 @@ from . import services
 from .forms import (
     ExerciseForm,
     LibraryFilterForm,
+    SetFieldForm,
     TemplateNameForm,
     TemplateRowFormSet,
+    WorkoutNameForm,
 )
 
 LIBRARY_PAGE_SIZE = 25
@@ -25,7 +29,15 @@ def is_htmx_partial(request):
 
 
 def workout(request):
-    context = {"tab": "workout", "templates": services.user_templates(request.user)}
+    """The Workout tab opens the active workout directly; ?list shows templates."""
+    active = services.active_session(request.user)
+    if active and "list" not in request.GET:
+        return redirect("training:session-detail", pk=active.pk)
+    context = {
+        "tab": "workout",
+        "templates": services.user_templates(request.user),
+        "active": active,
+    }
     return render(request, "training/workout.html", context)
 
 
@@ -199,3 +211,145 @@ def exercise_picker(request, picker_exercises, context):
         "added": added,
     }
     return render(request, "training/template_form.html#picker", context)
+
+
+# ---------- workout sessions ----------
+
+
+@require_POST
+def session_start(request, template_pk):
+    template = get_object_or_404(services.own_templates(request.user), pk=template_pk)
+    try:
+        session = services.start_session(request.user, template)
+    except services.SessionError as error:
+        messages.error(request, str(error))
+        return redirect(f"{reverse('training:workout')}?list")
+    return redirect("training:session-detail", pk=session.pk)
+
+
+@require_POST
+def session_start_empty(request):
+    try:
+        session = services.start_empty_session(request.user)
+    except services.SessionError as error:
+        messages.error(request, str(error))
+        return redirect(f"{reverse('training:workout')}?list")
+    return redirect("training:session-detail", pk=session.pk)
+
+
+def session_detail(request, pk):
+    session = get_object_or_404(services.own_sessions(request.user), pk=pk)
+    if not session.is_active:
+        return redirect("training:history-detail", pk=session.pk)
+    context = {
+        "tab": "workout",
+        "session": session,
+        "cards": services.session_cards(session),
+    }
+    return render(request, "training/session.html", context)
+
+
+def active_set(request, session_pk, set_pk):
+    """A set of the user's own active workout; anything else is 404."""
+    return get_object_or_404(
+        services.own_active_sets(request.user, session_pk), pk=set_pk
+    )
+
+
+@require_POST
+def set_update(request, session_pk, set_pk):
+    """Autosave one field of a set. Invalid values: 422, stored value kept."""
+    session_set = active_set(request, session_pk, set_pk)
+    field = next((f for f in ("weight", "reps", "rpe") if f in request.POST), None)
+    form = SetFieldForm(request.POST)
+    if field is None or not form.is_valid():
+        errors = form.errors.get(field, ["Not saved."]) if field else ["Not saved."]
+        return render(
+            request,
+            "training/session.html#autosave",
+            {"errors": errors, "saved": False},
+            status=422,
+        )
+    try:
+        services.save_set_field(session_set, field, form.cleaned_data[field])
+    except services.SessionError as error:
+        return render(
+            request,
+            "training/session.html#autosave",
+            {"errors": [str(error)], "saved": False},
+            status=422,
+        )
+    return render(request, "training/session.html#autosave", {"saved": True})
+
+
+@require_POST
+def set_check(request, session_pk, set_pk):
+    """Check or uncheck a set; re-render just that row."""
+    session_set = active_set(request, session_pk, set_pk)
+    context = {"set": session_set, "session": session_set.session_exercise.session}
+    try:
+        services.toggle_set(session_set)
+    except services.SessionError as error:
+        context["row_errors"] = [str(error)]
+        return render(request, "training/session.html#set_row", context, status=422)
+    return render(request, "training/session.html#set_row", context)
+
+
+@require_POST
+def session_rename(request, pk):
+    session = get_object_or_404(services.own_active_sessions(request.user), pk=pk)
+    form = WorkoutNameForm(request.POST)
+    if not form.is_valid():
+        return render(
+            request,
+            "training/session.html#autosave",
+            {
+                "errors": ["Give the workout a name (up to 100 characters)."],
+                "saved": False,
+            },
+            status=422,
+        )
+    services.rename_session(session, form.cleaned_data["name"])
+    return render(request, "training/session.html#autosave", {"saved": True})
+
+
+@require_POST
+def session_finish(request, pk):
+    session = get_object_or_404(services.own_active_sessions(request.user), pk=pk)
+    try:
+        services.finish_session(session)
+    except services.SessionError as error:
+        messages.error(request, str(error))
+        return htmx_aware_redirect(request, "training:session-detail", pk=session.pk)
+    messages.success(request, f"Finished “{session.name}”.")
+    return htmx_aware_redirect(request, "training:history-detail", pk=session.pk)
+
+
+def htmx_aware_redirect(request, name, **kwargs):
+    """Redirect; over htmx, tell htmx to load the page (HX-Redirect)."""
+    if "HX-Request" in request.headers:
+        response = HttpResponse()
+        response["HX-Redirect"] = reverse(name, kwargs=kwargs)
+        return response
+    return redirect(name, **kwargs)
+
+
+@require_POST
+def session_discard(request, pk):
+    session = get_object_or_404(services.own_active_sessions(request.user), pk=pk)
+    services.discard_session(session)
+    messages.success(request, f"Discarded “{session.name}”.")
+    return redirect(f"{reverse('training:workout')}?list")
+
+
+def history_detail(request, pk):
+    """A simple completed-workout page (the full page comes in Phase 7)."""
+    session = get_object_or_404(
+        services.own_sessions(request.user), pk=pk, finished_at__isnull=False
+    )
+    context = {
+        "tab": "history",
+        "session": session,
+        "cards": services.session_cards(session),
+    }
+    return render(request, "training/history_detail.html", context)

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% load training_extras %}
+{% block title %}{{ session.name }}{% endblock %}
+{% block back %}<a class="st-icon-btn" href="{% url 'training:history' %}" aria-label="Back">{% include "icons/back.svg" %}</a>{% endblock %}
+{% block heading %}{{ session.name }}{% endblock %}
+{% block content %}
+<p class="st-muted">{{ session.started_at|date:"D, M j, Y · g:i A" }} – {{ session.finished_at|time:"g:i A" }}</p>
+{% for item in cards %}
+<div class="st-card">
+  <div class="st-card-title">{{ item.exercise.name }}</div>
+  <div class="st-sets-inline">{% for set in item.sets.all %}<span>{{ set.weight|plain }} × {{ set.reps }}{% if set.rpe is not None %} @{{ set.rpe|plain }}{% endif %}</span>{% endfor %}</div>
+</div>
+{% endfor %}
+{% endblock %}

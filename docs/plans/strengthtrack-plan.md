@@ -296,6 +296,8 @@ Standard DoD.
 
 ## Phase 4: Start, Log, Finish, and Discard a Workout
 
+> **Status: Complete** (approved by the user on December 3, 2026). Verification: `docs/verification/phase-4.md`.
+
 **User stories:** 22 (start blocked), 23, 24, 24a (active rename), 25, 26, 28, 34, 35
 
 ### Objectives

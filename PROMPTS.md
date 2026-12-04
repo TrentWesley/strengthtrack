@@ -702,7 +702,7 @@ Scaffolding (models, editor, picker, Workout tab) was built first, leaving out t
 | At least one exercise | Yes | No (spans several rows) |
 | No exercise twice in a template | Yes | Yes |
 | Unique positions | Set by Save | Yes |
-| Template name required, ≤ 100 characters | Yes | Length only |
+| Template name required, ≤ 100 characters | Yes | No (SQLite does not enforce the length; corrected in Session 11) |
 | Own templates; visible exercises; archived only if already in the template | Yes (scoped lookups) | No |
 
 #### Verification Results
@@ -729,3 +729,97 @@ Scaffolding (models, editor, picker, Workout tab) was built first, leaving out t
 
 - Committed and pushed Phase 3 with a clean working tree.
 - Wait for the user's approval before beginning Phase 4.
+
+---
+
+### Session 11: Phase 4 Implementation
+
+**Date:** December 3, 2026
+
+**AI Tool:** Claude Code (`/implement` skill, with `/tdd`)
+
+#### Prompts Used
+
+- `/implement`: "Begin Phase 4: Start, Log, Finish, and Discard Workouts from the approved implementation plan [...] Keep the active workout interface extremely simple, intuitive, and mobile-friendly. [...] Use TDD for important business rules, validation, and ownership requirements. Present the proposed TDD behaviors for my approval before implementation. [...] Wait for my manual verification and approval before marking Phase 4 complete, committing, or pushing. Do not begin Phase 5."
+- Approval of behaviors and approach: "I approve all three proposed TDD behaviors, the normal tests, and the recommended Workout tab approach." The user asked for an independent copy, progress that survives refresh, navigation, and logout/login, weight in pounds only, clear inline errors that never overwrite valid values, a simple and obvious check/uncheck, a Finish warning about unchecked sets, a confirmed Discard that leaves templates and past workouts alone, and server-side ownership for every session and set operation. Deferring exercise additions and other active-workout adjustments to Phase 5 was approved.
+- Cycle approvals:
+  - Cycle 1: "Ensure that [the start copies the template name, order, targets, and planned sets; new sets are blank and unchecked; it is a single atomic transaction; the template is unchanged; the one-active rule applies to template and empty workouts and is enforced by the database; templates with archived exercises cannot be started]. [...] Document [...] the reason for updating the Workout tab query-count test."
+  - Cycle 2: "Ensure [...] Zero weight is accepted for bodyweight exercises. RPE remains optional. Checked sets cannot be changed into an invalid state. Unchecking a set preserves its entered weight, reps, and RPE. Rechecking assigns the next completion order. Quickly entering values and tapping the completion checkmark does not lose data or cause conflicting HTMX requests. [...] Accurately document which validation rules are enforced by database constraints and which are enforced by server-side form validation."
+  - Cycle 3: "Ensure [...] Canceling the confirmation leaves the workout unchanged. [...] Remaining sets are renumbered while preserving their actual recorded values and completion order. Finishing and cleanup occur within a single atomic transaction. Completed workouts cannot be modified through active workout endpoints. [...] Verify the HTMX autosave behavior in the browser, particularly when quickly entering values and tapping the completion checkmark or Finish button. [...] Do not claim SQLite enforces decimal precision or character length solely through field declarations."
+
+- Phase approval: "I have completed manual browser verification for Phase 4. All seven checks passed [...] No additional issues were discovered during my manual verification. I approve Phase 4 as complete." The user asked to record the results, finalize this entry, mark the phase complete in the plan, re-run all checks, verify nothing sensitive is staged, commit, push, and confirm a clean, synchronized tree, and not to begin Phase 5.
+#### Work Completed
+
+- **Models:** `WorkoutSession` (user, name, started and finished times, a per-session check counter) with a many-to-many `exercises` field **through `SessionExercise`** (position and copied rep/RPE targets; exercise foreign key uses **RESTRICT**); `SessionSet` (position, weight in pounds, reps, RPE, checked flag, check order). Migrations `0006_workout_sessions`, `0007_one_active_session`, `0008_session_set_constraints`.
+- **Services** (`training/services.py`): `start_session` and `start_empty_session` (atomic copy; one-active and archived-exercise checks), `save_set_field`, `toggle_set`, `rename_session`, `finish_session` (atomic cleanup and renumbering), `discard_session`, and scoped lookups `own_sessions`, `own_active_sessions`, `own_active_sets`. `exercise_is_in_use` now also checks workouts, so a custom exercise used by any workout is archived instead of deleted.
+- **Workout tab:** opens the active workout directly; the back arrow goes to `/workout/?list`, which shows a "Resume workout" card and disabled Start buttons while a workout is active. "Start an empty workout" creates a workout named "Workout".
+- **Active workout page:** an editable name (autosaved), exercise cards with targets, set rows (number · previous "—" until Phase 6 · lb · reps · RPE · video placeholder · ✓), autosave on change with a "Saved" / "Not saved" status and inline errors under the row, a green row and ✓ for checked sets, a ⋯ menu with Discard (confirmation dialog), and Finish (confirmation dialog: "Only checked sets are saved. Unchecked sets will be discarded.").
+- **Request ordering:** every request on the workout page (autosave, check, rename, Finish) shares one htmx queue (`hx-sync="#session-page:queue all"`), so a value typed just before tapping ✓ or Finish is saved first. Finish over htmx answers with `HX-Redirect`.
+- **Completed workout page** (`/history/<id>/`): a simple read-only summary of the kept sets; Phase 5 builds history fully.
+- **Workout tab query-count test:** changed from 4 to 5 queries, because the Workout tab now also looks up the user's active workout (to redirect to it or show the Resume card). The template cards still load in a fixed number of queries.
+
+#### TDD Process (actual)
+
+Scaffolding (models, URLs, views, templates) was built first, leaving out the rules under test: no copying or one-active check, no set validation or check rules, and a finish that only set the finish time.
+
+1. **Start copies a template into an independent session** (`training/tests/test_session_start.py`)
+   - **Change to the draft before approval:** the archived-exercise case first converted a built-in into a custom exercise; it was replaced with a custom "Pin Press" in a second template.
+   - **RED:** `AssertionError: Lists differ: [] != [<Exercise: Barbell Bench Press>, <Exercise: Back Squat>]`; nothing was copied.
+   - **GREEN:** atomic `start_session` (archived check naming the exercise, then copy of exercises, order, targets, and blank planned sets), `_create_session` with the one-active check and an `IntegrityError` backstop, and the partial unique constraint `one_active_session_per_user`. The test passed; full suite 65 tests OK.
+   - **Follow-up test:** an empty workout is named "Workout" and a second start is refused. Full suite 66 tests OK.
+2. **Autosave validation and checking sets** (`training/tests/test_set_logging.py`)
+   - **Mechanical fix before approval:** the first run had 6 errors and 5 failures. The scaffolding stored weight 10000, which can't be read back from a 6-digit decimal column (`decimal.InvalidOperation`), so later cases crashed. Each invalid case now first restores the valid values.
+   - **RED:** 11 failures. Every invalid weight, reps, and RPE autosave was accepted (`200 != 422`, or the message was missing), and checking an empty set succeeded (`200 != 422`).
+   - **GREEN:** `SetFieldForm` ranges and PRD messages (weight 0–9,999.99 with up to 2 decimals, reps 1–100, RPE 1–10 in 0.5 steps, all optional); `save_set_field` refuses to clear weight or reps on a checked set; `toggle_set` requires weight and reps to check, takes the next check number from the session counter in one transaction, and on uncheck clears only the check and its number; database constraints on set ranges and checked-set consistency, plus session-exercise uniqueness and valid copied targets. The test passed; full suite 67 tests OK.
+3. **Finish needs a checked set and keeps only checked sets** (`training/tests/test_session_finish.py`)
+   - **RED:** `AssertionError: '/history/1/' != '/sessions/1/'`; a workout with nothing checked was finished anyway.
+   - **GREEN:** atomic `finish_session`: refuses with "Check at least one set before finishing.", deletes unchecked sets and exercises left with no sets, renumbers exercises and sets 1..n (values and check order kept), and sets the finish time. The test passed; full suite 68 tests OK.
+- **After the cycles:** the session, set, rename, finish, discard, start, and completed-page views were switched from unscoped lookups to `own_sessions`, `own_active_sessions`, `own_active_sets`, and `own_templates`. The ownership tests were written after this change, so they were not run RED first.
+- **REFACTOR:** none needed for behavior. Ruff reformatted the new test files; the tests were re-run and passed.
+
+#### Validation: database vs. server
+
+SQLite does not enforce a `CharField`'s `max_length` or a `DecimalField`'s `decimal_places`, so those rules are form-only.
+
+| Rule | Server-side (form or service) | Database constraint |
+|---|---|---|
+| Weight 0–9,999.99 lb | Yes | Yes |
+| Weight at most 2 decimals | Yes | No |
+| Reps whole number 1–100 | Yes | Yes |
+| RPE 1–10 | Yes | Yes |
+| RPE in 0.5 steps | Yes | No |
+| Checking needs weight and reps; a checked set keeps them | Yes | Yes |
+| Check order only on checked sets | Set by the service | Yes |
+| One active workout per user | Yes | Yes |
+| No exercise twice in a workout; valid copied targets | Copied from a valid template | Yes |
+| Workout name required, ≤ 100 characters | Yes | No |
+| Finish needs a checked set; cleanup and renumbering | Yes (one transaction) | No |
+| Ownership; logging endpoints only on the active workout | Yes (scoped lookups → 404) | No |
+
+#### Verification Results
+
+- **Tests:** 82 tests, OK (18 new). Besides the TDD tests, regular tests in `training/tests/test_sessions.py` cover:
+  - another user's session, set, template start, rename, finish, discard, and completed page all return 404 and change nothing; another user's set is 404 even with your own session id;
+  - a completed workout can't be changed through the active-workout endpoints (404), and its session page redirects to the completed page;
+  - finishing leaves the template unchanged; Discard is behind a confirmation dialog, deletes only that workout and its sets, keeps past workouts and templates, and a new workout can start afterwards; Finish and Discard are POST only;
+  - rename autosave and validation (blank, spaces, over 100 characters → 422, saved name kept);
+  - the Workout tab redirect, the Resume card and disabled Start buttons, an autosaved value surviving logout and login, and the set-row inputs (`inputmode`, no `type="number"`);
+  - the many-to-many relationship through `SessionExercise`; a custom exercise used only in an active or a finished workout is archived; account deletion works with workouts using custom exercises;
+  - Finish over htmx returns `HX-Redirect` (refused → the workout, finished → the completed page).
+- **Checks:** `manage.py check` no issues; `makemigrations --check` no changes; `ruff check` all checks passed; `ruff format --check` 41 files formatted.
+- **Browser (headless Chrome):** the fast-entry harness passed (autosaves ran before the check and before Finish; nothing lost), and 360 px screenshots showed no horizontal overflow. Details in `docs/verification/phase-4.md`.
+- **Manual browser verification by the user (December 3, 2026):** all seven reported checks passed: starting a workout with the Resume card and disabled Start buttons; autosave and validation; checking and unchecking; resuming after logout and login; Finish (refusal, Cancel, only checked sets kept); Discard without affecting templates; 360 px layout without horizontal scrolling. No issues were found. The two-account privacy check was not among the reported checks, so it is recorded as not manually verified; it is covered by the automated ownership tests.
+- **Phase 4 status:** complete, approved by the user. Recorded in `docs/verification/phase-4.md` and marked in the implementation plan.
+
+#### Corrections and Changes
+
+- **Harness false result:** the first harness run reported the completed page didn't contain "190 × 5". The harness page lacked `<meta charset>`, so its own "×" was misread; the app's data and page were correct. The harness was fixed and re-run, and passed.
+- **Display fixes from the 360 px screenshots:** dimmed placeholders (the target reps looked like saved values), and a visible disabled style for "Start an empty workout".
+- **Archive dialog wording:** "used in a template or workout". The Phase 2 test's expected text was updated to match.
+- **Inaccurate database claim corrected:** the Phase 3 records (`docs/verification/phase-3.md` and Session 10) said the database enforces the template name's length; SQLite does not, so both now say "No". The cycle 2 summary in this session's chat made the same mistake for weight decimals and name length; the tables above are the corrected version.
+- **Local dev database:** removing the harness account also cleared all login sessions in the local development database.
+
+#### Next Steps
+
+- Committed and pushed Phase 4 with a clean working tree.
+- Wait for the user's approval before beginning Phase 5.

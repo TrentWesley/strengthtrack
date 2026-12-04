@@ -176,7 +176,7 @@ class WorkoutTabTests(TemplateTestCase):
     def test_cards_use_a_fixed_number_of_queries(self):
         for n in range(5):
             self.make_template(f"T{n}", [self.bench, self.squat])
-        with self.assertNumQueries(4):  # session, user, templates, rows+exercises
+        with self.assertNumQueries(5):  # session, user, active workout, templates, rows
             self.client.get(reverse("training:workout"))
 
 

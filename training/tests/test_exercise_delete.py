@@ -47,7 +47,9 @@ class ExerciseDeleteTests(TestCase):
         detail = self.client.get(
             reverse("training:exercise-detail", args=[exercise.pk])
         )
-        self.assertContains(detail, "used in a template, so it will be archived")
+        self.assertContains(
+            detail, "used in a template or workout, so it will be archived"
+        )
 
         response = self.client.post(
             reverse("training:exercise-delete", args=[exercise.pk]), follow=True

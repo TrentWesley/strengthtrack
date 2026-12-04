@@ -197,3 +197,45 @@ class BaseTemplateRowFormSet(forms.BaseFormSet):
 TemplateRowFormSet = forms.formset_factory(
     TemplateRowForm, formset=BaseTemplateRowFormSet, extra=0
 )
+
+
+class WorkoutNameForm(forms.Form):
+    name = forms.CharField(max_length=100)
+
+
+WEIGHT_ERROR = "Weight must be 0 or more (up to 2 decimals)."
+DECIMAL_KEYS = ("invalid", "min_value", "max_value", "max_digits", "max_decimal_places")
+
+
+class SetFieldForm(forms.Form):
+    """Autosave of one set field (PRD 9.1). Weight is in pounds; 0 is allowed
+    for bodyweight work. All fields may be blank; checking needs weight and reps."""
+
+    weight = forms.DecimalField(
+        required=False,
+        min_value=0,
+        max_value=Decimal("9999.99"),
+        max_digits=6,
+        decimal_places=2,
+        error_messages=dict.fromkeys(DECIMAL_KEYS, WEIGHT_ERROR),
+    )
+    reps = forms.IntegerField(
+        required=False,
+        min_value=1,
+        max_value=100,
+        error_messages=dict.fromkeys(("invalid", "min_value", "max_value"), REPS_ERROR),
+    )
+    rpe = forms.DecimalField(
+        required=False,
+        min_value=1,
+        max_value=10,
+        max_digits=3,
+        decimal_places=1,
+        error_messages=dict.fromkeys(DECIMAL_KEYS, RPE_ERROR),
+    )
+
+    def clean_rpe(self):
+        value = self.cleaned_data["rpe"]
+        if value is not None and value % Decimal("0.5"):
+            raise forms.ValidationError(RPE_ERROR)
+        return value
