@@ -155,12 +155,14 @@ class RelationshipTests(TemplateTestCase):
 
 
 class WorkoutTabTests(TemplateTestCase):
-    def test_cards_sorted_by_name_with_counts_and_exercise_names(self):
+    def test_cards_in_the_users_order_with_counts_and_exercise_names(self):
+        # Templates follow the user's own order (Move up / Move down), not A–Z;
+        # equal positions fall back to creation order.
         self.make_template("pull", [self.row_])
         self.make_template("Legs", [self.squat, self.bench])
         response = self.client.get(reverse("training:workout"))
         self.assertEqual(
-            [t.name for t in response.context["templates"]], ["Legs", "pull"]
+            [t.name for t in response.context["templates"]], ["pull", "Legs"]
         )
         self.assertContains(response, "2 exercises · 6 sets")
         self.assertContains(response, "1 exercise · 3 sets")

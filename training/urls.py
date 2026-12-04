@@ -10,6 +10,7 @@ urlpatterns = [
     path("templates/new/", views.template_create, name="template-create"),
     path("templates/<int:pk>/edit/", views.template_edit, name="template-edit"),
     path("templates/<int:pk>/delete/", views.template_delete, name="template-delete"),
+    path("templates/<int:pk>/move/", views.template_move, name="template-move"),
     path(
         "sessions/start/<int:template_pk>/", views.session_start, name="session-start"
     ),

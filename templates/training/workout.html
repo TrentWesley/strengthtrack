@@ -27,6 +27,8 @@
       <button class="st-icon-btn border-0 bg-transparent" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Options for {{ template.name }}">{% include "icons/more.svg" %}</button>
       <ul class="dropdown-menu dropdown-menu-end st-menu">
         <li><a class="dropdown-item" href="{% url 'training:template-edit' template.pk %}">Edit template</a></li>
+        {% if not forloop.first %}<li><form method="post" action="{% url 'training:template-move' template.pk %}">{% csrf_token %}<button type="submit" class="dropdown-item" name="direction" value="up">Move up</button></form></li>{% endif %}
+        {% if not forloop.last %}<li><form method="post" action="{% url 'training:template-move' template.pk %}">{% csrf_token %}<button type="submit" class="dropdown-item" name="direction" value="down">Move down</button></form></li>{% endif %}
         <li><button type="button" class="dropdown-item st-danger-text" data-bs-toggle="modal" data-bs-target="#delete-template-{{ template.pk }}">Delete template</button></li>
       </ul>
     </div>

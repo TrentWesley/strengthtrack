@@ -11,7 +11,7 @@
   {% if form.errors or errors %}<div class="st-error mb-2" role="alert">{% for e in form.video.errors %}<div>{{ e }}</div>{% endfor %}{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
   {% if session_set.video %}
   <video class="st-video" controls playsinline preload="metadata" src="{% url 'training:set-video' session.pk session_set.pk %}"></video>
-  <p class="st-hint">Some browsers can’t play every MOV file. iPhone Safari plays both MP4 and MOV.</p>
+  <p class="st-hint">If the video doesn’t play, your browser may not support its format or codec (for example, some MOV files).</p>
   {% endif %}
   {% if not session_set.video or session.finished_at is None %}
   <form class="st-upload" hx-sync="this:drop" hx-post="{% url 'training:set-video-upload' session.pk session_set.pk %}" hx-encoding="multipart/form-data"

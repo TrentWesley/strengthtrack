@@ -16,9 +16,14 @@ SECRET_KEY = os.environ.get(
 )
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
 
-# Local-only app: phones on the LAN reach it by the laptop's IP address, which
-# varies, so any host is accepted by default. Override for anything else.
-ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "*").split(",")
+# Local-only app: this computer only by default. To open it from a phone on
+# the same network, add this computer's LAN address, for example
+# DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,192.168.1.20 (see README).
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+    if host.strip()
+]
 
 INSTALLED_APPS = [
     "django.contrib.admin",

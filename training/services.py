@@ -9,7 +9,7 @@ from pathlib import PurePath
 from typing import NamedTuple
 
 from django.db import IntegrityError, transaction
-from django.db.models import Count, F, OuterRef, Prefetch, Q, Subquery
+from django.db.models import Count, F, Max, OuterRef, Prefetch, Q, Subquery
 from django.db.models.functions import Lower
 from django.utils import timezone
 
@@ -115,13 +115,25 @@ def picker_exercises(user):
 
 
 def user_templates(user):
-    """The user's templates, sorted by name, with their rows and exercises."""
+    """The user's templates in their own order, with rows and exercises."""
     rows = TemplateExercise.objects.select_related("exercise").order_by("position")
     return (
         own_templates(user)
         .prefetch_related(Prefetch("items", queryset=rows))
-        .order_by(Lower("name"), "pk")
+        .order_by("position", "pk")
     )
+
+
+@transaction.atomic
+def move_template(template, direction):
+    """Swap a template with its neighbour ("up" or "down") in the user's own
+    order; no-op at the ends. Positions are renumbered 1..n."""
+    templates = list(own_templates(template.user_id).order_by("position", "pk"))
+    index = next(i for i, row in enumerate(templates) if row.pk == template.pk)
+    other = index - 1 if direction == "up" else index + 1
+    if 0 <= other < len(templates):
+        templates[index], templates[other] = templates[other], templates[index]
+        renumber(templates)
 
 
 def template_rows(template):
@@ -173,7 +185,9 @@ def save_template(user, template, name, rows):
     1, 2, 3, ... from that order.
     """
     if template is None:
-        template = WorkoutTemplate(user=user)
+        # A new template goes last in the user's order.
+        last = own_templates(user).aggregate(Max("position"))["position__max"]
+        template = WorkoutTemplate(user=user, position=(last or 0) + 1)
     template.name = name
     template.save()
     template.items.all().delete()

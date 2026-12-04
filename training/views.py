@@ -179,6 +179,18 @@ def template_delete(request, pk):
     return redirect("training:workout")
 
 
+@require_POST
+def template_move(request, pk):
+    """Move a template up or down on the Workout tab (the three-dot menu)."""
+    template = get_object_or_404(services.own_templates(request.user), pk=pk)
+    form = MoveExerciseForm(request.POST)
+    if form.is_valid():
+        services.move_template(template, form.cleaned_data["direction"])
+    else:
+        messages.error(request, "Choose up or down.")
+    return redirect("training:workout")
+
+
 def template_editor(request, template):
     """The single-form template editor.
 

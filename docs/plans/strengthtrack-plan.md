@@ -255,7 +255,7 @@ Users build and manage reusable templates on the Workout tab. This slice deliver
   - an "Add exercise" bottom-sheet picker with live search that excludes archived exercises and marks already-added ones.
   - Validation follows PRD 9.1 (sets 1–20, reps 1–100, RPE 1–10 in 0.5 steps, min ≤ max). A single target means the same value in both boxes.
 - Workout tab (no active session yet):
-  - template cards with the name, exercise and set counts, and exercise names, sorted by name;
+  - template cards with the name, exercise and set counts, and exercise names, sorted by name (changed in Phase 9 at the user's request: the user's own order, see Phase 9);
   - a ⋯ menu with Edit and Delete (with confirmation);
   - a "+ New template" button;
   - Start buttons are present but wired in Phase 4.
@@ -641,7 +641,11 @@ Standard DoD, with the real-iPhone results recorded.
 
 ## Phase 9: Integration, Security Review, Mobile Usability, Demo Data, and Submission
 
-**User stories:** all (regression and integration); 7 (limitation documented); FR-9 (demo data)
+> **Status: Complete** (approved by the user on December 4, 2026). Verification: `docs/verification/phase-9.md`.
+
+**User stories:** all (regression and integration); 7 (limitation documented); FR-9 (demo data); 21 (template order, amended)
+
+> **Change after Phase 9 manual verification (requested by the user, December 4, 2026):** templates on the Workout tab follow the user's own order, changed with Move up / Move down in each card's ⋯ menu (`POST /templates/<pk>/move/`, `training:template-move`). `WorkoutTemplate` gains a `position` field (migration `0010_template_position`, which numbers existing templates in their previous name order). New templates go last; the order is per user; the demo templates are Push, Pull, Legs. No drag-and-drop. See PRD Section 15, item 14.
 
 ### Objectives
 

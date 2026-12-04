@@ -81,6 +81,8 @@ class WorkoutTemplate(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="templates"
     )
     name = models.CharField(max_length=100)
+    # The user's own order on the Workout tab (Move up / Move down).
+    position = models.PositiveIntegerField(default=0)
     exercises = models.ManyToManyField(
         Exercise, through="TemplateExercise", related_name="templates"
     )

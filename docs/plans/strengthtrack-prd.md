@@ -1,6 +1,6 @@
 # StrengthTrack — Product Requirements Document
 
-**Status:** Approved by the user on December 3, 2026, with three changes (Section 15, items 7, 10, and 13) · **Session:** 5 (`PROMPTS.md`)
+**Status:** Approved by the user on December 3, 2026, with three changes (Section 15, items 7, 10, and 13) · **Session:** 5 (`PROMPTS.md`) · **Amended** December 4, 2026, after Phase 9 manual verification: user-controlled template order (Section 15, item 14; story 21)
 
 **Sources:** `docs/plans/strengthtrack-design-decisions.md` (approved design), `docs/research/strengthtrack-research.md` (technical research), `docs/prototypes/` (approved UI: Option A, Minimalist Cards), and `PROMPTS.md` (Sessions 1–4).
 
@@ -135,8 +135,8 @@ Acceptance criteria (AC) are written so each can be tested automatically or chec
     - AC: Deleting requires confirmation and leaves past sessions intact.
 21. **As a lifter, I want to see my templates on the Workout tab, so that starting is one tap.**
     - AC: Each template card shows the name, exercise count, total planned sets, and exercise names.
-    - AC: Each card has Start, plus a ⋯ menu with Edit and Delete.
-    - AC: Templates are sorted by name.
+    - AC: Each card has Start, plus a ⋯ menu with Edit, Move up, Move down, and Delete (Move up is not shown on the first card, Move down not on the last).
+    - AC: Templates appear in the user's own order, kept across refreshes and logins; a new template goes last. Each user's order is private. **[Changed by the user after Phase 9 manual verification; previously sorted by name.]**
 22. **As a lifter, I want to be told when a template contains an archived exercise, so that I can fix it.**
     - AC: The card marks the archived exercise.
     - AC: Start is blocked with a message naming it until it is removed or replaced (replacing means removing it and adding another).
@@ -353,7 +353,7 @@ Acceptance criteria (AC) are written so each can be tested automatically or chec
 |---|---|---|
 | **User** | Custom user model, email as the login field (set before the first migration) | email (unique, stored lowercase), password; no username or name fields |
 | **Exercise** | Built-in (no owner) or custom (owned by a user) | owner (optional → User), name, muscle group (choice), equipment (choice), description (optional), archived flag |
-| **WorkoutTemplate** | A reusable plan | user → User, name, exercises (many-to-many → Exercise through TemplateExercise) |
+| **WorkoutTemplate** | A reusable plan | user → User, name, position (the user's own order on the Workout tab), exercises (many-to-many → Exercise through TemplateExercise) |
 | **TemplateExercise** | Intermediary: an exercise in a template | template → WorkoutTemplate, exercise → Exercise, position, set count, rep min, rep max, RPE min (optional), RPE max (optional) |
 | **WorkoutSession** | One workout, active or completed | user → User, name (renameable), started at, finished at (empty = active), check counter, exercises (many-to-many → Exercise through SessionExercise) |
 | **SessionExercise** | Intermediary: an exercise in a session, with copied targets | session → WorkoutSession, exercise → Exercise, position, rep min/max (optional), RPE min/max (optional) |
@@ -683,6 +683,7 @@ These settle details the approved materials left open. The user approved all of 
 | 11 | Exercise detail shows the date each record was set | Data is already available; no extra UI |
 | 12 | Time zone set to the local time zone (America/Chicago) with time-zone support on | Dates and times display correctly for the owner |
 | 13 | **Changed by the user:** editing a completed workout uses an explicit Save Changes; nothing (including videos) is removed before it, and Cancel deletes nothing. Edit mode therefore does not autosave | User request |
+| 14 | **Changed by the user after Phase 9 manual verification (December 4, 2026):** templates on the Workout tab follow the user's own order, set with Move up / Move down in each card's ⋯ menu (no drag-and-drop), instead of name order. Existing templates keep their previous (name) order; new templates go last; the demo templates are ordered Push, Pull, Legs | User request; consistent with the up/down reordering used elsewhere |
 
 ## 16. Definition of Done
 

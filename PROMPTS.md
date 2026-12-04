@@ -1156,3 +1156,79 @@ Scaffolding was built first for each cycle, leaving out the rules under test.
 
 - Phase 8 approved by the user; marked complete in the plan, committed, and pushed.
 - Do not begin Phase 9 until the user explicitly approves it.
+
+### Session 16: Phase 9 Final Integration, Security Review, and Release Verification
+
+**Date:** December 4, 2026
+
+**AI Tool:** Claude Code (with `/tdd` for the demo-data command)
+
+#### Prompts Used
+
+- Phase 9 request: "Begin Phase 9 of StrengthTrack: Final Integration, Security Review, and Release Verification. [...] The goal is to prepare the existing application for final CIDM 3312 submission, not expand its scope. [...] Requirements audit [...] Integration and security review [...] Demo data [...] Do not modify or delete my existing personal workout data. [...] Complete README.md [...] Verify installation and operation from a fresh checkout in a separate temporary directory. [...] Identify documented examples of significant user redirection and corrections made following manual verification. Do not write REFLECTION.md on my behalf. [...] First inspect the existing project and present your proposed Phase 9 approach, including any gaps you identify and how you intend to address them. Wait for my approval before modifying code."
+- Approval with adjustments: "I approve the Phase 9 proposal with the following adjustments: 1. Keep DEBUG enabled by default for local development, but restrict default ALLOWED_HOSTS to localhost and 127.0.0.1. Document how to explicitly configure LAN access if needed. Use localhost for the standard README setup. 2. Keep the demo account in my local database after verification. Make seed_demo repeatable and safe. Do not silently delete an existing account solely because its email matches the demo email. Ensure existing personal data is protected. 3. Skip physical-phone and iPhone MOV playback testing for now. Clearly document these as not verified. [...] 4. Correct any overly broad video compatibility claims in the interface. Playback depends on the browser and codec. [...] 6. Accurately distinguish a temporary checkout containing uncommitted Phase 9 changes from the final fresh GitHub clone after pushing. [...] Begin the demo-data TDD cycle and stop after presenting the RED test results for my approval."
+
+#### Review Findings (before any change)
+
+- No missing user stories were found in the preliminary review; the full story-by-story audit is part of this phase.
+- Gaps: no `README.md`; no demo-data command (FR-9); no end-to-end integration test or URL-walking cross-user test; `DEBUG` on with `ALLOWED_HOSTS = "*"` by default (debug pages reachable on the LAN); `check --deploy` warnings W004, W008, W009, W012, W016 (and W018 with debug on), expected for local use; physical-phone, iPhone video, MOV playback, and most two-account privacy checks were never manually verified; no story coverage checklist; user redirections and corrections not yet indexed.
+
+#### Approved Decisions
+
+- `ALLOWED_HOSTS` defaults to `localhost,127.0.0.1`; LAN access is opt-in through `DJANGO_ALLOWED_HOSTS` (documented). `DEBUG` stays on by default for local development.
+- `seed_demo` creates or refreshes `demo@strengthtrack.test`. An existing account with that email counts as the demo account only if its password is still the published demo password; otherwise the command refuses and changes nothing. A rerun keeps the demo user and replaces only its training data. The demo account is kept in the user's local database after verification.
+- Physical-phone and MOV playback testing are skipped and documented as not verified. The video sheet's compatibility note is to be made accurate (playback depends on the browser and codec).
+- **TDD behavior:** (1) the demo-data command is repeatable and never touches other accounts. Integration flows and the URL-walking ownership test are normal tests (they cover existing behavior).
+
+#### TDD Process (actual)
+
+**Cycle 1: `seed_demo` is repeatable and never touches other accounts** (`training/tests/test_demo_data.py`)
+
+- **Scaffolding:** `training/management/commands/seed_demo.py` with `DEMO_EMAIL`, `DEMO_PASSWORD`, and a `handle()` that does nothing. Full suite otherwise unchanged (138 tests OK before the new test).
+- **Test:** with a temporary `MEDIA_ROOT`, Alice has a template, a custom exercise, and a finished workout with a video. (1) An account that uses the demo email with its own password and a template → `CommandError`, its password and data unchanged. (2) First run (after that account is removed) → the output shows the demo email and password; the demo user can log in; templates Push, Pull, Legs with at least 3 exercises each; at least 10 finished workouts over at least 21 days, all in the past, each with checked sets; no active workout; no videos; a workout started from Push has previous performance for every exercise; bench press has official records. (3) Second run, after the demo user started a workout, checked a set, and attached a video → same demo user id, the same counts of templates, custom exercises, workouts, and sets, the demo's video file deleted, login still works. Finally Alice's data and video are unchanged, and her file is the only one on disk.
+- **Mechanical fix before presenting:** the second-run section used the first run's workout and raised `UnboundLocalError` when the first run had produced nothing; it now asserts that first (`active` starts as `None`).
+- **RED:** 3 sub-test failures, all on assertions: `CommandError not raised` (the refusal), `'demo@strengthtrack.test' not found in ''` (the first run), and `unexpectedly None : the first run produced no demo account` (the second run). Alice's checks pass (the stub touches nothing). Full suite: 139 tests, 3 failures, all in this test.
+- **RED approval and an added safeguard:** "I approve the RED results. Proceed with GREEN. One additional safeguard: make a normal seed_demo rerun non-destructive when the demo account already exists. Require an explicit --reset option to replace its existing training data, and retain the password verification safeguard. Update the test expectations accordingly and document this decision. Keep the implementation simple and do not modify any personal account or workout data. After the demo-data tests pass, continue with the remaining approved Phase 9 integration tests, security review, README, temporary checkout verification, and headless browser verification. [...] Stop when the final 5–10 minute manual browser verification checklist is ready."
+- **Test change for the new safeguard (approved by the user):** the refusal is checked with and without `--reset`; a plain rerun must print a `--reset` hint and change nothing (the demo user's active workout, checked set, and video kept); `--reset` then refreshes only the demo account (same counts, its video file deleted).
+- **GREEN:** `seed_demo` looks up the demo email; if the account exists but its password isn't the demo password, it raises `CommandError` and changes nothing. Without `--reset` an existing demo account is left unchanged. Otherwise, in one transaction, it creates the account (or, with `--reset`, deletes the demo user's workouts, templates, and custom exercises; set videos are removed after commit by the existing signal) and builds three templates (Push, Pull, Legs; 5 built-in exercises each) and 12 finished workouts over four weeks (Push/Pull/Legs every other day, the last two days ago) through the existing services (start, autosave, check, rename, finish), with weekly weight increases, descending reps, RPE 8.5 on the last set, and one renamed workout ("Legs (short on time)"), then dates them. **Mechanical test fix during GREEN:** the first-run snapshot was taken after the test started a workout (13 vs 12 workouts); it is now taken before. The test passed; full suite **139 tests OK**.
+
+#### Work Completed
+
+- **Integration tests** (`training/tests/test_integration.py`, 4): the full cycle through HTTP (register → template → log → finish → previous performance and PR → History filter and search → edit → delete with records updating); a URL-list completeness check; a walk over all 27 id-taking routes (another user's objects → 404, including cross-session row ids and video endpoints, owner data and file unchanged); logged-out requests → login.
+- **Settings:** `ALLOWED_HOSTS` defaults to `localhost,127.0.0.1`, with LAN access opt-in through `DJANGO_ALLOWED_HOSTS`; `DEBUG` unchanged (on for local development).
+- **Wording:** the video sheet no longer claims what iPhone Safari plays ("If the video doesn’t play, your browser may not support its format or codec (for example, some MOV files)."); the upload error no longer promises support for phone or camera videos ("This file isn’t a supported video. Please upload an MP4 or MOV file.").
+- **README.md:** purpose, features, technology, PowerShell setup with localhost, demo data (`--reset`), administrator account, configuration variables, optional LAN access, tests and checks, project structure, links to every project document and all nine verification records, and known limitations. `REFLECTION.md` was not created.
+- **Security review, requirements audit, story coverage, and the index of user redirections and post-verification corrections:** recorded in `docs/verification/phase-9.md`.
+
+#### Verification Results
+
+- **Automated (actual):** 143 tests OK; `check` no issues; `makemigrations --check` no changes; `ruff check` all passed; `ruff format --check` 62 files formatted. `check --deploy`: W004, W008, W009, W012, W016, W018, expected for local use.
+- **Temporary checkout (actual; not a GitHub clone):** the local repository at `8708c76` plus the uncommitted Phase 9 changes, in a separate folder with no database, media, or virtual environment. The README steps worked as written (`uv sync`, `migrate`, `seed_demo`, a second `seed_demo` left the account unchanged, `runserver`, demo login with templates and History showing); an unlisted host got 400 and an opted-in LAN address 200; 143 tests and all checks passed there.
+- **Fresh GitHub clone:** not run yet (after approval and push).
+- **Headless Chrome (actual):** the integrated run passed: demo login and Workout tab; start Push with previous performance, autosave, and a "New PR" badge; a real MP4 attached, played, and seeked; finish; History count, filter, and search; edit and save; library search and the new record on the exercise detail; the owner's video 206 with `private, no-store`; POST logout; a second account got 404 on the demo's workout, completed page, edit page, video, and video sheet, and saw an empty History. Widths: 10 screens at 360, 390, and 430 px all fit (no horizontal scrolling).
+- **Not verified:** physical phones, iPhone video upload, and MOV playback (skipped at the user's direction).
+
+#### Corrections and Changes
+
+- `ALLOWED_HOSTS` default narrowed (user decision); video wording narrowed (user request).
+- Test-only fixes (two in the demo test, three in the integration test drafts) and a README records-list correction; details in `docs/verification/phase-9.md`.
+- **Harness method:** the app's `X-Frame-Options: DENY` and `Cross-Origin-Opener-Policy: same-origin` blocked a frame-based and then a pop-up-based harness (both confirmed as working protections); the run used imported page markup instead. Headless Chrome's 500 px minimum width moved the width checks to fixed-width frames; a first snapshot attempt was discarded because `/workout/` correctly redirected to the active workout and the reported widths came from 404 pages.
+- An empty Python heredoc opened a looping interactive prompt; it was stopped without effect.
+- **Cleanup:** the demo account was reset to fresh data and kept; the temporary account, its login sessions, the harness's demo login sessions, harness and snapshot files, the temporary checkout, Chrome profiles, screenshots, logs, and scripts were removed; the dev server was stopped. The user's own account and data were untouched.
+
+#### Manual Verification and a Change Requested After It
+
+- **User's report:** "The final manual mobile layout and cross-account privacy checks passed. Both the other account's workout URL and direct video URL returned 404." Checks 1–6 of the checklist were not reported individually.
+- **User's request:** "During manual verification, I identified one final improvement I want. My workout templates currently appear in alphabetical order: Legs, Pull, Push. I want to control their order. Add Move up and Move down options to the existing three-dot menu on workout templates. Requirements: Save the template order across page refreshes and login sessions. Keep ordering private to each user. Preserve existing templates and workout data. Set the demo templates to Push, Pull, Legs. Keep the interface simple and consistent with existing exercise reordering. Do not add drag-and-drop or new dependencies. Use a focused TDD cycle [...] Update the PRD, implementation plan, PROMPTS.md Session 16, and verification documentation [...] Stop when ready for my manual verification."
+- **TDD (`training/tests/test_template_order.py`):** scaffolding (`WorkoutTemplate.position` and migration `0010`, a no-op `move_template()`, the `template-move` view and URL, Move up / Move down in the ⋯ menu); the test (creation order rather than A–Z, up/down swaps, ends and bad input ignored, GET 405, order kept after a fresh login, menu items, another user's template 404 with independent orders, new templates last); one mechanical fix before running (first checks moved into a sub-test); **RED** 6 sub-test failures on assertions (e.g. `Lists differ: ['Legs', 'Pull', 'Push'] != ['Push', 'Pull', 'Legs']`); **GREEN** order by `position`, new templates appended, swap-and-renumber in one transaction, a data migration numbering existing templates in their old A–Z order, demo templates Push, Pull, Legs.
+- **Changed rule in an existing test:** the Phase 3 "cards sorted by name" test now expects the user's own order; the URL-walk test lists `template-move`.
+- **Results (actual):** 144 tests OK; `check`, `makemigrations --check`, Ruff lint and format clean (63 files). The local database was backed up and migrated: every user's template order was the same before and after; workouts and sets unchanged; the existing demo account reordered to Push, Pull, Legs with the move service (its data not reset); the user's own template untouched. A 360 px screenshot showed the menu with Edit template, Move up, Move down, Delete template.
+- **Docs:** PRD story 21 and Section 15 item 14, the plan (Phase 3 note and Phase 9), the README, and `docs/verification/phase-9.md`.
+- **Cleanup:** snapshot files and the snapshot's own demo login session removed; older temporary files from earlier sessions removed from Claude's scratchpad (outside the repository). The pre-migration database backup is kept in the scratchpad until the user approves.
+
+- **Final manual verification (user, December 4, 2026):** "I approve Phase 9. All eight final manual verification checks passed: Demo login and template display. Workout logging, previous performance, autosave, and PR badges. Video upload, playback, and retention after finishing. History search and exercise filtering. Completed workout editing and saving. Personal records. Cross-account workout and video privacy (both returned 404). Mobile layout at 360 px. All five additional template reordering checks also passed, including persistence after refreshing and logging out and back in." Physical phones, iPhone video, and MOV playback remain not verified (skipped at the user's direction).
+
+#### Next Steps
+
+- Phase 9 approved; marked complete in the plan, committed, pushed, and checked from a fresh GitHub clone.
+- `REFLECTION.md` is left for the user.

@@ -314,8 +314,7 @@ EditSetFormSet = forms.formset_factory(EditSetForm, extra=0)
 
 MAX_VIDEO_BYTES = 100 * 1024 * 1024  # 104,857,600 bytes (PRD 9.1)
 VIDEO_FORMAT_ERROR = (
-    "This video format is not supported. Please upload an MP4 or MOV video "
-    "recorded on a modern phone or camera."
+    "This file isn’t a supported video. Please upload an MP4 or MOV file."
 )
 VIDEO_SIZE_ERROR = "Video must be 100 MB or smaller."
 
