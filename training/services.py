@@ -1,8 +1,11 @@
 """Business rules for the training app."""
 
 import datetime
+import logging
+import uuid
 from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
+from pathlib import PurePath
 from typing import NamedTuple
 
 from django.db import IntegrityError, transaction
@@ -19,6 +22,8 @@ from .models import (
     WorkoutTemplate,
     plain_number,
 )
+
+logger = logging.getLogger(__name__)
 
 TEMPLATE_ROW_FIELDS = (
     "exercise",
@@ -644,10 +649,14 @@ def remove_exercise(item, confirmed=False):
 
 
 def has_recorded_work(session_set):
-    """Checked, or any value entered (weight 0 counts). Phase 8 adds videos."""
-    return session_set.is_completed or any(
-        value is not None
-        for value in (session_set.weight, session_set.reps, session_set.rpe)
+    """Checked, any value entered (weight 0 counts), or a video attached."""
+    return (
+        session_set.is_completed
+        or bool(session_set.video)
+        or any(
+            value is not None
+            for value in (session_set.weight, session_set.reps, session_set.rpe)
+        )
     )
 
 
@@ -714,6 +723,7 @@ def history_sessions(user, q="", sort="newest", exercise=None):
     return sessions.annotate(
         exercise_count=Count("items", distinct=True),
         set_count=Count("items__sets", filter=Q(items__sets__is_completed=True)),
+        video_count=Count("items__sets", filter=~Q(items__sets__video="")),
     ).order_by(*order)
 
 
@@ -741,6 +751,7 @@ def workout_edit_rows(session):
                     "rpe": plain_number(s.rpe),
                     "done": s.is_completed,
                     "remove": False,
+                    "remove_video": False,
                 }
                 for s in item.sets.all()
             ],
@@ -759,6 +770,7 @@ def blank_edit_set():
         "rpe": None,
         "done": False,
         "remove": False,
+        "remove_video": False,
     }
 
 
@@ -893,6 +905,9 @@ def save_completed_workout(user, session, name, rows):
         kept_items.append(item)
         for data in row_sets:
             session_set = sets[data["id"]] if data["id"] else SessionSet()
+            if data.get("remove_video") and session_set.video:
+                delete_video_file_on_commit(session_set.video.name)
+                session_set.video = ""
             session_set.weight = data["weight"]
             session_set.reps = data["reps"]
             session_set.rpe = data["rpe"]
@@ -922,3 +937,98 @@ def save_completed_workout(user, session, name, rows):
     session.check_counter = counter
     session.save(update_fields=["name", "check_counter"])
     return session
+
+
+# ---------- private set videos ----------
+
+
+def own_set(user, session_pk, set_pk):
+    """One of the user's sets, in session ``session_pk`` (active or finished)."""
+    return SessionSet.objects.select_related("session_exercise__session").get(
+        pk=set_pk,
+        session_exercise__session_id=session_pk,
+        session_exercise__session__user=user,
+    )
+
+
+def video_storage():
+    return SessionSet._meta.get_field("video").storage
+
+
+def delete_video_file_on_commit(name):
+    """Delete a stored video once the current transaction commits (at once if
+    there is none). A rolled-back transaction keeps the file.
+
+    The database change has already committed when this runs, so a failure to
+    delete the file is logged, never raised: the response must not suggest the
+    change was undone. At worst an unreferenced file is left on disk.
+    """
+    if name:
+        transaction.on_commit(lambda: _delete_video_file(name), robust=True)
+
+
+def _delete_video_file(name):
+    try:
+        video_storage().delete(name)
+    except OSError:
+        logger.exception("Could not delete video file %s", name)
+
+
+VIDEO_CHANGED_ERROR = "This video was changed in the meantime. Please try again."
+COMPLETED_REMOVE_ERROR = "To remove this video, use Edit on the workout."
+COMPLETED_REPLACE_ERROR = (
+    "To replace this video, remove it in edit mode and save, then attach a new one."
+)
+
+
+@transaction.atomic
+def remove_video(session_set):
+    """Remove a set's video in an active workout (PRD story 44).
+
+    Only clears the video this request saw, and only while the workout is
+    active (completed workouts use edit mode); the file goes after commit.
+    """
+    name = session_set.video.name
+    if session_set.session_exercise.session.finished_at is not None:
+        raise SessionError(COMPLETED_REMOVE_ERROR)
+    still_current = SessionSet.objects.filter(
+        pk=session_set.pk,
+        video=name,
+        session_exercise__session__finished_at__isnull=True,
+    )
+    if not name or not still_current.update(video=""):
+        raise SessionError(VIDEO_CHANGED_ERROR)
+    delete_video_file_on_commit(name)
+    session_set.video.name = ""
+
+
+def attach_video(session_set, upload):
+    """Attach a video to a set, or replace it in an active workout (PRD 42, 44).
+
+    The file is written first under a random name; the row is then switched
+    to it only if the set still holds the video this request started from
+    and, for a completed workout, still has none. Otherwise, or if the update
+    fails, the new file is deleted and nothing changes. A replaced file is
+    deleted only after commit.
+    """
+    old = session_set.video.name
+    if old and session_set.session_exercise.session.finished_at is not None:
+        raise SessionError(COMPLETED_REPLACE_ERROR)
+    extension = PurePath(upload.name).suffix.lower()
+    upload.seek(0)
+    name = video_storage().save(f"videos/{uuid.uuid4().hex}{extension}", upload)
+    try:
+        with transaction.atomic():
+            unchanged = SessionSet.objects.filter(pk=session_set.pk, video=old)
+            if old:  # replacing is for active workouts only
+                unchanged = unchanged.filter(
+                    session_exercise__session__finished_at__isnull=True
+                )
+            if not unchanged.update(video=name):
+                raise SessionError(VIDEO_CHANGED_ERROR)
+            delete_video_file_on_commit(old)
+    except BaseException:
+        video_storage().delete(name)
+        raise
+    session_set.video.name = name
+    return session_set

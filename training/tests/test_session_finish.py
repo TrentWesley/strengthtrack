@@ -39,7 +39,8 @@ class FinishSessionTests(TestCase):
 
         # The confirmation warns that unchecked sets will be discarded.
         self.assertContains(
-            self.client.get(detail_url), "Unchecked sets will be discarded."
+            self.client.get(detail_url),
+            "Unchecked sets (and any videos on them) will be discarded.",
         )
 
         # With no checked set, finishing is refused and nothing changes.

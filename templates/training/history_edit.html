@@ -52,6 +52,13 @@
             <span class="visually-hidden">Remove set {{ forloop.counter }}</span>
           </label>
         </div>
+        {% if s.id.value|stringformat:"s" in video_ids %}
+        <label class="st-x st-video-line">
+          <input type="checkbox" class="st-remove-box visually-hidden" name="{{ s.prefix }}-remove_video"{% if s.remove_video.value %} checked{% endif %}>
+          <span class="st-video-name">{% include "icons/video.svg" %} Video</span>
+          <span class="st-x-icon st-danger-text">Remove video</span><span class="st-undo">Undo</span>
+        </label>
+        {% endif %}
         {% if s.errors %}<div class="st-error st-set-errors" role="alert">{% for e in s.non_field_errors %}<div>{{ e }}</div>{% endfor %}{% for field in s %}{% for e in field.errors %}<div>{{ e }}</div>{% endfor %}{% endfor %}</div>{% endif %}
       </div>
       {% endfor %}

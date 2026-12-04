@@ -60,6 +60,26 @@ urlpatterns = [
         views.session_exercise_remove,
         name="session-exercise-remove",
     ),
+    path(
+        "sessions/<int:session_pk>/sets/<int:set_pk>/video/",
+        views.set_video,
+        name="set-video",
+    ),
+    path(
+        "sessions/<int:session_pk>/sets/<int:set_pk>/video/sheet/",
+        views.set_video_sheet,
+        name="set-video-sheet",
+    ),
+    path(
+        "sessions/<int:session_pk>/sets/<int:set_pk>/video/remove/",
+        views.set_video_remove,
+        name="set-video-remove",
+    ),
+    path(
+        "sessions/<int:session_pk>/sets/<int:set_pk>/video/upload/",
+        views.set_video_upload,
+        name="set-video-upload",
+    ),
     path("history/<int:pk>/", views.history_detail, name="history-detail"),
     path("history/<int:pk>/edit/", views.history_edit, name="history-edit"),
     path("history/<int:pk>/delete/", views.history_delete, name="history-delete"),

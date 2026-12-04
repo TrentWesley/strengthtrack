@@ -263,6 +263,9 @@ class SessionSet(models.Model):
     rpe = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)
     is_completed = models.BooleanField(default=False)
     completed_order = models.PositiveIntegerField(null=True, blank=True)
+    # Private: stored under MEDIA_ROOT (private_media/) as videos/<uuid>.<ext>,
+    # never routed; served only by the ownership-checked playback view.
+    video = models.FileField(upload_to="videos/", blank=True)
 
     class Meta:
         ordering = ("position",)

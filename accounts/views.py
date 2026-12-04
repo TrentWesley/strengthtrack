@@ -36,7 +36,8 @@ class PasswordChangeView(auth_views.PasswordChangeView):
 def delete_account(request):
     """Delete the logged-in user's account after a password check (POST only).
 
-    Related data is removed by CASCADE. Video file cleanup is added in Phase 8.
+    Related data is removed by CASCADE; each deleted set's video file is
+    removed after commit by the ``post_delete`` signal in ``training.signals``.
     """
     form = DeleteAccountForm(request.user, request.POST or None)
     if request.method == "POST" and form.is_valid():

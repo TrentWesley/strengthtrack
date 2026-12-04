@@ -203,3 +203,22 @@ textarea.st-input.form-control { height: auto; min-height: 90px; }
    overflow-x: hidden stops position: sticky from sticking); the form leaves room for it. */
 .st-save-bar { position: fixed; left: 0; right: 0; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 9; display: flex; gap: 8px; max-width: 640px; margin: 0 auto; padding: 10px 12px; background: var(--st-bg); border-top: 1px solid var(--st-line); }
 #edit-form { padding-bottom: 72px; }
+
+/* Videos: the set's button is filled (light, never green) when a video is attached. */
+.st-vid { color: var(--st-dim); }
+.st-vid.has-video { color: #0b0b0c; background: var(--st-text); border-radius: 10px; width: 32px; height: 32px; margin: 4px 0; }
+.st-vid.has-video:hover { background: #d7d8dc; color: #0b0b0c; }
+.st-video { display: block; width: 100%; max-height: 55vh; border-radius: 12px; background: #000; }
+.st-upload .st-when-busy, .st-upload.htmx-request .st-when-idle { display: none; }
+.st-upload.htmx-request .st-when-busy { display: inline; }
+.st-confirm-row, .st-video-remove.st-confirming > .btn { display: none; }
+.st-video-remove.st-confirming .st-confirm-row { display: block; }
+/* Completed workout page: one row per set, with its video button. */
+.st-done-sets { margin-top: 6px; }
+.st-done-set { display: flex; align-items: center; gap: 10px; min-height: 40px; border-top: 1px solid var(--st-line); font-size: 15px; }
+.st-done-set .st-setno { width: 20px; }
+/* Edit mode: "Remove video" under a set that has one, struck through with Undo when marked. */
+.st-x.st-video-line { display: flex; justify-content: space-between; height: auto; margin: 0 0 4px 24px; padding: 4px 8px; font-size: 13px; color: var(--st-muted); }
+.st-video-name { display: inline-flex; align-items: center; gap: 6px; }
+.st-video-name svg { width: 16px; height: 16px; }
+.st-video-line:has(.st-remove-box:checked) .st-video-name { text-decoration: line-through; opacity: .45; }

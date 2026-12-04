@@ -1,0 +1,41 @@
+{# The video bottom sheet's body for one set (PRD stories 42–44), and the set's video button. #}
+{% partialdef button %}
+<button type="button" id="video-btn-{{ session_set.pk }}" class="st-icon-btn st-vid{% if session_set.video %} has-video{% endif %}"{% if oob %} hx-swap-oob="true"{% endif %}
+        aria-label="{% if session_set.video %}Watch video{% else %}Add video{% endif %} for set {{ session_set.position }}"
+        data-bs-toggle="offcanvas" data-bs-target="#video-sheet"
+        hx-get="{% url 'training:set-video-sheet' session.pk session_set.pk %}" hx-target="#video-body">{% include "icons/video.svg" %}</button>
+{% endpartialdef %}
+
+<div id="video-body">
+  <p class="st-muted small mb-2">{{ session_set.session_exercise.exercise.name }} · Set {{ session_set.position }}</p>
+  {% if form.errors or errors %}<div class="st-error mb-2" role="alert">{% for e in form.video.errors %}<div>{{ e }}</div>{% endfor %}{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
+  {% if session_set.video %}
+  <video class="st-video" controls playsinline preload="metadata" src="{% url 'training:set-video' session.pk session_set.pk %}"></video>
+  <p class="st-hint">Some browsers can’t play every MOV file. iPhone Safari plays both MP4 and MOV.</p>
+  {% endif %}
+  {% if not session_set.video or session.finished_at is None %}
+  <form class="st-upload" hx-sync="this:drop" hx-post="{% url 'training:set-video-upload' session.pk session_set.pk %}" hx-encoding="multipart/form-data"
+        hx-target="#video-body" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit], find input[type=file]">
+    <label class="st-label" for="video-file-{{ session_set.pk }}">{% if session_set.video %}Replace video{% else %}Attach a video{% endif %} (MP4 or MOV, up to 100 MB)</label>
+    <input class="form-control st-input" type="file" name="video" id="video-file-{{ session_set.pk }}" required
+           accept=".mp4,.mov,video/mp4,video/quicktime">
+    <button type="submit" class="btn st-btn-primary w-100 mt-2"><span class="st-when-idle">{% if session_set.video %}Replace video{% else %}Upload video{% endif %}</span><span class="st-when-busy">Uploading…</span></button>
+  </form>
+  {% endif %}
+  {% if session_set.video and session.finished_at is None %}
+  <div class="st-video-remove mt-3">
+    <button type="button" class="btn st-btn-ghost st-danger-text w-100" hx-on:click="this.parentElement.classList.add('st-confirming')">Remove video</button>
+    <div class="st-confirm-row">
+      <p class="st-muted small mb-2">Delete this video? This can’t be undone.</p>
+      <div class="d-flex gap-2">
+        <button type="button" class="btn st-btn-ghost flex-grow-1" hx-on:click="this.closest('.st-video-remove').classList.remove('st-confirming')">Cancel</button>
+        <button type="button" class="btn st-btn-danger flex-grow-1" hx-post="{% url 'training:set-video-remove' session.pk session_set.pk %}"
+                hx-target="#video-body" hx-swap="outerHTML" hx-disabled-elt="this">Delete</button>
+      </div>
+    </div>
+  </div>
+  {% elif session_set.video %}
+  <p class="st-hint">To replace or remove this video, use Edit on the workout.</p>
+  {% endif %}
+</div>
+{% if oob %}{% partial button %}{% endif %}

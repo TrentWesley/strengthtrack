@@ -46,6 +46,7 @@
     </div>
   </div>
 </div>
+{% include "training/partials/video_offcanvas.html" %}
 <div class="offcanvas offcanvas-bottom st-sheet" tabindex="-1" id="history-sheet" aria-labelledby="history-sheet-title">
   <div class="offcanvas-header">
     <h2 class="offcanvas-title st-card-title" id="history-sheet-title">History and records</h2>
@@ -61,7 +62,7 @@
     <div class="modal-content st-dialog">
       <div class="modal-body">
         <h2 class="st-card-title mb-2" id="finish-dialog-title">Finish workout?</h2>
-        <p class="st-muted mb-3">Only checked sets are saved. <strong class="text-white">Unchecked sets will be discarded.</strong></p>
+        <p class="st-muted mb-3">Only checked sets are saved. <strong class="text-white">Unchecked sets (and any videos on them) will be discarded.</strong></p>
         <form method="post" action="{% url 'training:session-finish' session.pk %}" class="d-flex gap-2"
               hx-post="{% url 'training:session-finish' session.pk %}" hx-sync="#session-page:queue all">
           {% csrf_token %}
@@ -177,7 +178,7 @@
     <input class="form-control st-cell" name="rpe" inputmode="decimal" autocomplete="off" value="{{ set.rpe|plain }}" aria-label="Set {{ set.position }} RPE (optional)"
            hx-post="{{ save_url }}" hx-trigger="change" hx-target="#set-{{ set.pk }}-errors" hx-sync="#session-page:queue all"
            hx-on::after-request="this.setAttribute('aria-invalid', event.detail.xhr.status === 422)">
-    <button type="button" class="st-icon-btn st-vid" disabled aria-label="Video (not available yet)">{% include "icons/video.svg" %}</button>
+    {% with session_set=set %}{% include "training/partials/video_sheet.html#button" %}{% endwith %}
     <button type="button" class="st-icon-btn st-remove-set" aria-label="Remove set {{ set.position }}"{% if set_count == 1 %} disabled title="An exercise keeps at least one set"{% endif %}
             hx-post="{% url 'training:set-remove' session.pk set.pk %}" hx-target="#card-{{ set.session_exercise_id }}" hx-swap="outerHTML" hx-sync="#session-page:queue all">{% include "icons/x.svg" %}</button>
     <button type="button" class="st-check{% if set.is_completed %} on{% endif %}" aria-pressed="{{ set.is_completed|yesno:'true,false' }}"

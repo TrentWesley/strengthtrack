@@ -19,9 +19,19 @@
 {% for item in cards %}
 <div class="st-card">
   <div class="st-card-title">{{ item.exercise.name }}</div>
-  <div class="st-sets-inline">{% for set in item.sets.all %}<span>{{ set.weight|plain }} × {{ set.reps }}{% if set.rpe is not None %} @{{ set.rpe|plain }}{% endif %}</span>{% endfor %}</div>
+  <div class="st-done-sets">
+    {% for set in item.sets.all %}
+    <div class="st-done-set">
+      <span class="st-setno">{{ set.position }}</span>
+      <span class="flex-grow-1">{{ set.weight|plain }} × {{ set.reps }}{% if set.rpe is not None %} @{{ set.rpe|plain }}{% endif %}</span>
+      {% with session_set=set %}{% include "training/partials/video_sheet.html#button" %}{% endwith %}
+    </div>
+    {% endfor %}
+  </div>
 </div>
 {% endfor %}
+
+{% include "training/partials/video_offcanvas.html" %}
 
 <div class="modal fade" id="delete-dialog" tabindex="-1" aria-labelledby="delete-dialog-title" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-sm">

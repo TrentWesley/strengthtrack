@@ -576,6 +576,8 @@ Standard DoD.
 
 ## Phase 8: Private Lift Videos
 
+> **Status: Complete** (approved by the user on December 4, 2026). Verification: `docs/verification/phase-8.md`.
+
 **User stories:** 42, 43, 44, 45, 6 (video cleanup on account deletion)
 
 ### Objectives

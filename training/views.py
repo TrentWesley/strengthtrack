@@ -1,7 +1,10 @@
+import re
+from pathlib import PurePath
+
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models.functions import Lower
-from django.http import Http404, HttpResponse
+from django.http import FileResponse, Http404, HttpResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.cache import patch_vary_headers
@@ -19,8 +22,10 @@ from .forms import (
     SetFieldForm,
     TemplateNameForm,
     TemplateRowFormSet,
+    VideoForm,
     WorkoutNameForm,
 )
+from .models import SessionSet
 
 LIBRARY_PAGE_SIZE = 25
 HISTORY_PAGE_SIZE = 20
@@ -475,7 +480,8 @@ def set_remove(request, session_pk, set_pk):
             request,
             item.session,
             "Remove set?",
-            f"Set {session_set.position} has recorded values. Removing it deletes them.",
+            f"Set {session_set.position} has recorded values or a video. "
+            "Removing it deletes them.",
             request.path,
             f"#card-{item.pk}",
         )
@@ -559,7 +565,18 @@ def history_edit(request, pk):
     """
     session = get_object_or_404(services.own_finished_sessions(request.user), pk=pk)
     addable = services.picker_exercises(request.user)
-    context = {"tab": "history", "session": session, "edit_url": request.path}
+    context = {
+        "tab": "history",
+        "session": session,
+        "edit_url": request.path,
+        # Sets that have a video, for the "Remove video" lines.
+        "video_ids": {
+            str(pk)
+            for pk in SessionSet.objects.filter(session_exercise__session=session)
+            .exclude(video="")
+            .values_list("pk", flat=True)
+        },
+    }
 
     if request.method == "GET" and "picker" in request.GET:
         added = {
@@ -643,6 +660,7 @@ def edit_rows_as_typed(ex_formset, set_formset):
             **{name: f[name].value() for name in ("weight", "reps", "rpe")},
             "done": bool(f["done"].value()),
             "remove": bool(f["remove"].value()),
+            "remove_video": bool(f["remove_video"].value()),
         }
         for f in set_formset.forms
     ]
@@ -670,3 +688,141 @@ def edit_context(user, ex_formset, set_formset):
         if str(index).isdigit() and int(index) < len(cards):
             cards[int(index)]["sets"].append(f)
     return {"ex_formset": ex_formset, "set_formset": set_formset, "cards": cards}
+
+
+def own_set_or_404(request, session_pk, set_pk):
+    try:
+        return services.own_set(request.user, session_pk, set_pk)
+    except SessionSet.DoesNotExist as error:
+        raise Http404 from error
+
+
+def render_video_sheet(request, session_set, status=200, **extra):
+    """The sheet body, plus (out of band) the set's video button. Nothing
+    else on the page is touched, so inputs being typed in are left alone."""
+    context = {
+        "session_set": session_set,
+        "session": session_set.session_exercise.session,
+        "oob": True,
+        **extra,
+    }
+    return render(request, "training/partials/video_sheet.html", context, status=status)
+
+
+@require_GET
+def set_video_sheet(request, session_pk, set_pk):
+    return render_video_sheet(request, own_set_or_404(request, session_pk, set_pk))
+
+
+@require_POST
+def set_video_upload(request, session_pk, set_pk):
+    """Attach a video, or replace it in an active workout (PRD 42, 44)."""
+    session_set = own_set_or_404(request, session_pk, set_pk)
+    form = VideoForm(request.POST, request.FILES)
+    errors = []
+    if form.is_valid():
+        try:
+            services.attach_video(session_set, form.cleaned_data["video"])
+        except services.SessionError as error:
+            errors.append(str(error))
+    session_set.refresh_from_db()
+    status = 422 if form.errors or errors else 200
+    return render_video_sheet(
+        request, session_set, status=status, form=form, errors=errors
+    )
+
+
+@require_POST
+def set_video_remove(request, session_pk, set_pk):
+    """Remove a set's video in an active workout (after the sheet's confirm)."""
+    session_set = own_set_or_404(request, session_pk, set_pk)
+    errors = []
+    try:
+        services.remove_video(session_set)
+    except services.SessionError as error:
+        errors.append(str(error))
+    session_set.refresh_from_db()
+    return render_video_sheet(
+        request, session_set, status=422 if errors else 200, errors=errors
+    )
+
+
+@require_GET
+def set_video(request, session_pk, set_pk):
+    """Play a set's video: only its owner, with HTTP Range support (PRD 43, 45)."""
+    session_set = own_set_or_404(request, session_pk, set_pk)
+    if not session_set.video:
+        raise Http404
+    return stream_video(request, session_set.video)
+
+
+VIDEO_CONTENT_TYPES = {".mp4": "video/mp4", ".mov": "video/quicktime"}
+RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
+CHUNK_BYTES = 64 * 1024
+
+
+class FileRange:
+    """Streams ``length`` bytes of an open file from ``start``, in chunks.
+
+    Django closes it (and so the file) when the response is closed, whether
+    or not streaming finished or even started.
+    """
+
+    def __init__(self, handle, start, length):
+        self.handle = handle
+        self.handle.seek(start)
+        self.remaining = length
+
+    def __iter__(self):
+        while self.remaining > 0:
+            data = self.handle.read(min(CHUNK_BYTES, self.remaining))
+            if not data:
+                break
+            self.remaining -= len(data)
+            yield data
+
+    def close(self):
+        self.handle.close()
+
+
+def stream_video(request, video):
+    """The video file, streamed from disk. A single ``Range: bytes=`` range
+    gives 206 (or 416 if it can't be satisfied); anything else gives the whole
+    file with 200, which RFC 9110 allows. Multi-range requests are ignored."""
+    try:
+        handle = video.storage.open(video.name, "rb")
+    except FileNotFoundError as error:
+        raise Http404 from error
+    size = handle.size
+    content_type = VIDEO_CONTENT_TYPES.get(
+        PurePath(video.name).suffix.lower(), "application/octet-stream"
+    )
+    match = RANGE_RE.match(request.headers.get("Range", ""))
+    if not match or not (match[1] or match[2]):
+        response = FileResponse(handle, content_type=content_type)
+    else:
+        if match[1]:  # bytes=first-[last]
+            first = int(match[1])
+            last = min(int(match[2]), size - 1) if match[2] else size - 1
+            satisfiable = first < size and first <= last
+        else:  # bytes=-suffix_length
+            suffix = int(match[2])
+            first, last = max(size - suffix, 0), size - 1
+            satisfiable = suffix > 0 and size > 0
+        if not satisfiable:
+            handle.close()
+            response = HttpResponse(status=416)
+            response["Content-Range"] = f"bytes */{size}"
+        else:
+            length = last - first + 1
+            response = StreamingHttpResponse(
+                FileRange(handle, first, length),
+                status=206,
+                content_type=content_type,
+            )
+            response["Content-Length"] = str(length)
+            response["Content-Range"] = f"bytes {first}-{last}/{size}"
+    response["Accept-Ranges"] = "bytes"
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response

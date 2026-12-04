@@ -1,0 +1,9 @@
+{# The video bottom sheet; its body is loaded per set. Closing it stops playback. #}
+<div class="offcanvas offcanvas-bottom st-sheet" tabindex="-1" id="video-sheet" aria-labelledby="video-sheet-title"
+     hx-on:hidden.bs.offcanvas="document.getElementById('video-body').innerHTML = '<div class=&quot;st-muted small&quot;>Loading…</div>'">
+  <div class="offcanvas-header">
+    <h2 class="offcanvas-title st-card-title" id="video-sheet-title">Video</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+  </div>
+  <div class="offcanvas-body pt-0"><div id="video-body"><div class="st-muted small">Loading…</div></div></div>
+</div>

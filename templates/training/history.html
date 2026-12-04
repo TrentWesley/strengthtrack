@@ -30,7 +30,7 @@
     <div class="flex-grow-1 min-w-0">
       <div class="st-card-title">{{ session.name }}</div>
       <div class="st-muted small">{{ session.started_at|date:"D, M j, Y" }}</div>
-      <div class="st-muted small">{{ session.exercise_count }} exercise{{ session.exercise_count|pluralize }} · {{ session.set_count }} set{{ session.set_count|pluralize }} · {{ session|duration }}</div>
+      <div class="st-muted small">{{ session.exercise_count }} exercise{{ session.exercise_count|pluralize }} · {{ session.set_count }} set{{ session.set_count|pluralize }} · {{ session|duration }}{% if session.video_count %} · {{ session.video_count }} video{{ session.video_count|pluralize }}{% endif %}</div>
     </div>
     <span class="st-chev" aria-hidden="true">›</span>
   </a>

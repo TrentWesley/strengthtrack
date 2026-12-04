@@ -46,7 +46,7 @@ def edit_post(name, rows):
         data[prefix + "ex"] = s["ex"]
         for field in ("weight", "reps", "rpe"):
             data[prefix + field] = s.get(field, "")
-        for flag in ("done", "remove"):
+        for flag in ("done", "remove", "remove_video"):
             if s.get(flag):
                 data[prefix + flag] = "on"
     for prefix, count in (("ex", len(rows)), ("set", len(sets))):

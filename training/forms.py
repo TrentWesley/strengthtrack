@@ -1,4 +1,5 @@
 from decimal import Decimal
+from pathlib import PurePath
 
 from django import forms
 from django.db.models import Q
@@ -296,6 +297,7 @@ class EditSetForm(SetFieldForm):
     ex = forms.IntegerField(min_value=0, widget=forms.HiddenInput)
     done = forms.BooleanField(required=False)
     remove = forms.BooleanField(required=False)
+    remove_video = forms.BooleanField(required=False)
 
     def clean(self):
         data = super().clean()
@@ -308,3 +310,67 @@ class EditSetForm(SetFieldForm):
 
 EditExerciseFormSet = forms.formset_factory(EditExerciseForm, extra=0)
 EditSetFormSet = forms.formset_factory(EditSetForm, extra=0)
+
+
+MAX_VIDEO_BYTES = 100 * 1024 * 1024  # 104,857,600 bytes (PRD 9.1)
+VIDEO_FORMAT_ERROR = (
+    "This video format is not supported. Please upload an MP4 or MOV video "
+    "recorded on a modern phone or camera."
+)
+VIDEO_SIZE_ERROR = "Video must be 100 MB or smaller."
+
+
+VIDEO_EXTENSIONS = (".mp4", ".mov")
+# ISO base media (MP4) and QuickTime (MOV) video brands. Audio-only brands such
+# as "M4A " are not accepted.
+VIDEO_BRANDS = {
+    b"isom",
+    b"iso2",
+    b"iso3",
+    b"iso4",
+    b"iso5",
+    b"iso6",
+    b"mp41",
+    b"mp42",
+    b"avc1",
+    b"M4V ",
+    b"qt  ",
+}
+HEADER_BYTES = 64  # enough for the ftyp box's size, type, and first brands
+
+
+def has_video_header(head, file_size):
+    """True if ``head`` (the file's first bytes) starts with a well-formed
+    ``ftyp`` box naming a supported video brand.
+
+    This only checks the container header. It does not prove the codec is
+    playable in a given browser or that the rest of the file is intact.
+    """
+    if len(head) < 16 or head[4:8] != b"ftyp":
+        return False
+    box_size = int.from_bytes(head[0:4], "big")
+    if not 16 <= box_size <= file_size:
+        return False
+    box = head[: min(box_size, len(head))]
+    brands = [box[8:12]] + [box[i : i + 4] for i in range(16, len(box) - 3, 4)]
+    return any(brand in VIDEO_BRANDS for brand in brands)
+
+
+class VideoForm(forms.Form):
+    """One set's video upload (PRD story 42, PRD 9.1). The browser's content
+    type is never used; the extension, size, and header decide."""
+
+    video = forms.FileField()  # refuses an empty file
+
+    def clean_video(self):
+        upload = self.cleaned_data["video"]
+        if PurePath(upload.name).suffix.lower() not in VIDEO_EXTENSIONS:
+            raise forms.ValidationError(VIDEO_FORMAT_ERROR)
+        if upload.size > MAX_VIDEO_BYTES:  # checked before any byte is read
+            raise forms.ValidationError(VIDEO_SIZE_ERROR)
+        upload.seek(0)
+        head = upload.read(HEADER_BYTES)
+        upload.seek(0)  # the saved file must start from the first byte
+        if not has_video_header(head, upload.size):
+            raise forms.ValidationError(VIDEO_FORMAT_ERROR)
+        return upload
