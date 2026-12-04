@@ -575,3 +575,70 @@ Approved phases (the user approved all nine as proposed, with no merging or spli
 
 - Committed and pushed Phase 1 with a clean working tree.
 - Wait for the user's instructions before beginning Phase 2.
+
+---
+
+### Session 9: Phase 2 Implementation
+
+**Date:** December 3, 2026
+
+**AI Tool:** Claude Code (`/implement` skill, with `/tdd`)
+
+#### Prompts Used
+
+- `/implement`: "Begin Phase 2: Exercise Library and Custom Exercises from the approved implementation plan [...] Keep the exercise library clean, simple, and easy to navigate on a phone. Maintain the existing black and charcoal grey theme. Avoid unnecessary features and overengineering. Follow TDD for important business rules, validation, and ownership requirements. [...] Aim for 5–10 minutes of manual testing, focusing on essential workflows and relying on automated tests for edge cases. Wait for my manual verification and approval before marking Phase 2 complete, committing, or pushing. Do not begin Phase 3."
+- Approval of the TDD behaviors and the built-in list: "I approve all three proposed TDD behaviors and the list of 75 built-in exercises as presented. [...] I approve deferring the referenced-exercise deletion and archiving tests until the relevant template and workout models exist in later phases."
+- Cycle approvals:
+  - Cycle 1: "Ensure archived custom exercises are also included in the name uniqueness validation to prevent conflicts when restoring exercises. Verify that the data migration contains exactly 75 unique built-in exercises."
+  - Cycle 2: "Ensure ownership restrictions are enforced on the server for all exercise queries and actions, not just by hiding buttons in the UI."
+  - Cycle 3: "Ensure permanent deletion requires confirmation, a POST request, and ownership of the custom exercise. Keep the deletion logic in delete_or_archive_exercise() in services.py."
+- Phase approval: "I approve Phase 2 as complete. All six manual browser verification checks passed [...] I did not encounter any issues requiring corrections. Ownership and privacy verification was accepted based on the passing automated tests rather than a separate manual two-account test. [...] Rerun all automated checks, commit and push all Phase 2 changes to GitHub [...] Do not begin Phase 3 until I provide instructions."
+
+#### Work Completed
+
+- **`Exercise` model** (`training`): optional owner (empty = built-in), name, muscle group and equipment choices (PRD 8.5), optional description, archived flag. Deleting a user cascades to their custom exercises.
+- **Migrations:** `0001_initial` (model), `0002_load_builtin_exercises` (the 75 approved built-ins, listed inside the migration so it never changes with app code), `0003_exercise_name_constraints` (the case-insensitive unique constraints from TDD cycle 1).
+- **Library (`/exercises/`):**
+  - search by part of the name ignoring case, muscle and equipment filters, sort Name A–Z (default) or Z–A, 25 per page with Previous/Next and "Page X of Y", and a "Show archived" toggle that lists only the user's archived exercises;
+  - all parameters live in the URL, are validated by a Django form (invalid values fall back to defaults), and are kept by the pagination links (`{% querystring %}`);
+  - htmx re-renders only the results partial (Django's built-in template partials), with a 300 ms search delay, and pushes the URL. History-restore requests get the full page, and responses send `Vary: HX-Request`.
+- **Custom exercises:** create and edit forms (name, muscle group, equipment, optional description), with inline errors.
+- **Detail page (`/exercises/<id>/`):** name, muscle · equipment (plus Custom/Archived), description ("—" if empty), personal records showing "—" (Heaviest, Estimated 1RM, Most reps, 1RM–12RM), and "Last 5 workouts" with an empty state. Custom exercises have a ⋯ menu with Edit, and either Delete (opens a confirmation dialog) or Restore. Built-ins have no menu.
+- **Services** (`training/services.py`): `visible_exercises`, `own_exercises`, `library_exercises`, `delete_or_archive_exercise`, `restore_exercise`.
+- **UI:** Option A styles for selects, textareas, Django error lists, filter rows, list cards with Custom/Archived tags, the pager, record tiles, the dropdown menu, and the dialog. One new inline icon (`more.svg`).
+- Created `docs/verification/phase-2.md` with the automated results. The manual section is pending.
+
+#### TDD Process (actual)
+
+Scaffolding (model, data migration, form, views, templates) was built first, deliberately leaving out the three rules under test so each test could fail on an assertion: no name uniqueness, lookups by ID alone, and a delete endpoint that only redirected.
+
+1. **Exercise names unique ignoring case** (`training/tests/test_exercise_names.py`)
+   - **RED:** `AssertionError: True is not false`. A custom "barbell BENCH press" was saved beside the built-in "Barbell Bench Press".
+   - **GREEN:** the form's `clean_name()` rejects a name used by any built-in or any of the owner's exercises (archived included, at the user's request, so restoring never clashes), excluding the exercise being edited, with the message "An exercise named “…” already exists." Two database constraints were added: unique `Lower(name)` per owner, and unique `Lower(name)` among built-ins (a partial constraint, because SQLite treats empty owners as distinct). The test passed.
+   - **Follow-up tests** (at the user's request): an archived exercise still reserves its name; after migrations there are exactly 75 built-ins with 75 unique names, none archived, covering every muscle group and equipment type. A second test that imported the migration's list directly was written and then removed as redundant, since the database test already proves what the migration loaded.
+2. **Custom exercises private, built-ins read-only** (`training/tests/test_exercise_ownership.py`)
+   - **RED:** 6 failures. `200 != 404` for the detail and edit pages of another user's exercise; `302 != 404` for edit POST, delete POST, and restore POST; and `Tuples differ: ('Stolen', bob) != ('Alice Secret Row', alice)`. Bob had renamed and taken ownership of Alice's exercise. That failure stopped the test before the built-in and library checks ran.
+   - **GREEN:** every lookup goes through `visible_exercises(user)` (built-ins plus own: library and detail) or `own_exercises(user)` (own only: edit, delete, restore), so built-ins and other users' exercises return 404. The archived list uses only the user's own exercises. The whole test passed, including the built-in and library checks.
+3. **Deleting an unused custom exercise removes it permanently** (`training/tests/test_exercise_delete.py`)
+   - **RED:** `AssertionError: True is not false`. The exercise still existed after the delete POST.
+   - **GREEN:** `delete_or_archive_exercise()` in `services.py` deletes the exercise. The view is POST-only and owner-scoped, and the UI asks for confirmation in a dialog first. The function's docstring notes that Phases 3 and 4 add the archive branch for exercises in use. The test passed.
+- **REFACTOR:** none needed for behavior. Ruff required the forms' class-level dicts and list to change (labels and textarea rows moved into `__init__`, the sort choices became a tuple) and a nested `with` to be combined; the tests were re-run and passed.
+
+#### Verification Results
+
+- **Tests:** 44 tests, OK. Besides the TDD tests, regular tests cover search, each filter and their combination, both sort orders (case-insensitive), 25 per page, parameters kept across pages, invalid parameters, the htmx partial and history restore, archive listing and restore, create, required fields, edit, POST-only delete, and the built-in and custom detail pages.
+- **Checks:** `manage.py check` no issues; `makemigrations --check` no changes; `ruff check` all checks passed; `ruff format --check` all files formatted.
+- **Layout:** headless Chrome at 360 px showed no horizontal overflow on five library, detail, and form screens.
+- **htmx:** a harness using the vendored htmx confirmed the debounced search and the filter and toggle triggers.
+- **Manual browser verification by the user:** all six checks passed (search, filters, sort, and pagination; creation and duplicate-name validation; editing; deletion with Cancel and confirm; built-in detail and the empty archived view; mobile layout). No issues were found.
+- **Ownership and privacy:** not manually tested with a second account; the user accepted it based on the passing automated tests.
+- **Phase 2 status:** complete, approved by the user. Recorded in `docs/verification/phase-2.md` and marked in the implementation plan.
+
+#### Corrections and Changes
+
+- **Wrong test expectation:** the first search test expected "PULL" to match three exercises, but "Lat Pulldown" also contains "pull". The expectation was corrected; the code was right.
+
+#### Next Steps
+
+- Committed and pushed Phase 2 with a clean working tree.
+- Wait for the user's instructions before beginning Phase 3.

@@ -78,3 +78,37 @@ body { font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transpar
 .st-auth { max-width: 440px; margin: 0 auto; padding: 48px 22px 32px; }
 .st-brand { display: flex; align-items: center; gap: 8px; margin-bottom: 36px; font-weight: 650; }
 .st-auth-title { font-size: 26px; font-weight: 650; }
+
+/* ---------- selects, textareas, Django error lists ---------- */
+.st-input.form-select { height: 46px; border-radius: 10px; background-color: var(--st-field); border-color: var(--st-line2); color: var(--st-text); font-size: 16px; }
+.st-input.form-select:focus { border-color: #5a5c63; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.10); }
+textarea.st-input.form-control { height: auto; min-height: 90px; }
+.st-input[aria-invalid="true"] { border-color: var(--st-red); }
+.st-field .errorlist { list-style: none; margin: 6px 0 0; padding: 0; color: var(--st-red); font-size: 13px; }
+.st-dim { color: var(--st-dim); }
+
+/* ---------- exercise library ---------- */
+.st-filters { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.st-filters .form-select { min-width: 0; }
+.st-sort { flex: 1; }
+.st-switch { display: flex; align-items: center; gap: 8px; flex: 1; color: var(--st-muted); font-size: 14px; white-space: nowrap; }
+.st-switch input { accent-color: #d9d9de; width: 18px; height: 18px; }
+.st-list-card { display: flex; align-items: center; gap: 10px; padding: 12px; text-decoration: none; }
+.st-list-card:hover { border-color: var(--st-line2); color: var(--st-text); }
+.st-tag { flex: none; font-size: 12px; color: var(--st-muted); border: 1px solid var(--st-line2); border-radius: 999px; padding: 2px 8px; }
+.st-pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.st-pager .btn { padding: 8px 12px; }
+
+/* ---------- exercise detail ---------- */
+.st-big { font-size: 22px; font-weight: 650; overflow-wrap: anywhere; }
+.st-h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--st-muted); margin: 0 0 8px; }
+.st-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
+.st-stat { background: var(--st-card); border: 1px solid var(--st-line); border-radius: 12px; padding: 10px; }
+.st-stat-label { font-size: 12px; color: var(--st-muted); }
+.st-stat-val { font-size: 18px; font-weight: 650; margin-top: 2px; }
+.st-rm-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px 8px; }
+.st-rm-grid div { display: flex; flex-direction: column; font-size: 12px; color: var(--st-dim); }
+.st-rm-grid b { color: var(--st-text); font-size: 15px; font-weight: 600; }
+.st-menu { --bs-dropdown-bg: #222327; --bs-dropdown-border-color: var(--st-line2); --bs-dropdown-link-color: var(--st-text); --bs-dropdown-link-hover-bg: #2b2c31; --bs-dropdown-link-hover-color: var(--st-text); --bs-dropdown-link-active-bg: #2b2c31; border-radius: 12px; padding: 6px; min-width: 190px; }
+.st-menu .dropdown-item { border-radius: 8px; padding: 10px 12px; font-size: 15px; }
+.st-dialog { background: var(--st-card); border: 1px solid var(--st-line2); border-radius: 14px; }

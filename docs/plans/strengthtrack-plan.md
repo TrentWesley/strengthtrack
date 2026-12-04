@@ -173,6 +173,8 @@ Standard DoD.
 
 ## Phase 2: Exercise Library and Custom Exercises
 
+> **Status: Complete** (approved by the user on December 3, 2026). Verification: `docs/verification/phase-2.md`.
+
 **User stories:** 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 (detail page with records shown as "—" until Phase 6)
 
 ### Objectives

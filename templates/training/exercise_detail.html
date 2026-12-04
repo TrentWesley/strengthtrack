@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}{{ exercise.name }}{% endblock %}
+{% block back %}<a class="st-icon-btn" href="{% url 'training:exercises' %}" aria-label="Back">{% include "icons/back.svg" %}</a>{% endblock %}
+{% block heading %}Exercise{% endblock %}
+{% block content %}
+<div class="d-flex align-items-start gap-2 mb-3">
+  <div class="flex-grow-1 min-w-0">
+    <div class="st-big">{{ exercise.name }}</div>
+    <div class="st-muted">{{ exercise.get_muscle_group_display }} · {{ exercise.get_equipment_display }}{% if not exercise.is_builtin %} · Custom{% endif %}{% if exercise.is_archived %} · Archived{% endif %}</div>
+  </div>
+  {% if not exercise.is_builtin %}
+  <div class="dropdown">
+    <button class="st-icon-btn border-0 bg-transparent" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Exercise options">{% include "icons/more.svg" %}</button>
+    <ul class="dropdown-menu dropdown-menu-end st-menu">
+      <li><a class="dropdown-item" href="{% url 'training:exercise-edit' exercise.pk %}">Edit exercise</a></li>
+      {% if exercise.is_archived %}
+      <li>
+        <form method="post" action="{% url 'training:exercise-restore' exercise.pk %}">{% csrf_token %}
+          <button type="submit" class="dropdown-item">Restore exercise</button>
+        </form>
+      </li>
+      {% else %}
+      <li><button type="button" class="dropdown-item st-danger-text" data-bs-toggle="modal" data-bs-target="#delete-dialog">Delete exercise</button></li>
+      {% endif %}
+    </ul>
+  </div>
+  {% endif %}
+</div>
+<p class="st-muted">{{ exercise.description|default:"—"|linebreaksbr }}</p>
+
+<h2 class="st-h2 mt-4">Personal records</h2>
+<div class="st-stats">
+  <div class="st-stat"><div class="st-stat-label">Heaviest</div><div class="st-stat-val">—</div></div>
+  <div class="st-stat"><div class="st-stat-label">Estimated 1RM</div><div class="st-stat-val">—</div></div>
+  <div class="st-stat"><div class="st-stat-label">Most reps</div><div class="st-stat-val">—</div></div>
+</div>
+<div class="st-card">
+  <div class="st-muted small mb-1">Best weight by reps</div>
+  <div class="st-rm-grid">{% for n in rep_maxes %}<div><span>{{ n }}RM</span><b>—</b></div>{% endfor %}</div>
+</div>
+
+<h2 class="st-h2 mt-4">Last 5 workouts</h2>
+<div class="st-card st-muted">— No completed workouts yet.</div>
+
+{% if not exercise.is_builtin and not exercise.is_archived %}
+<div class="modal fade" id="delete-dialog" tabindex="-1" aria-labelledby="delete-dialog-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content st-dialog">
+      <div class="modal-body">
+        <h2 class="st-card-title mb-2" id="delete-dialog-title">Delete “{{ exercise.name }}”?</h2>
+        <p class="st-muted mb-3">This can't be undone. Exercises used in a workout or template are archived instead.</p>
+        <form method="post" action="{% url 'training:exercise-delete' exercise.pk %}" class="d-flex gap-2">
+          {% csrf_token %}
+          <button type="button" class="btn st-btn-ghost flex-grow-1" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn st-btn-danger flex-grow-1">Delete</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

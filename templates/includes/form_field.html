@@ -1,0 +1,5 @@
+<div class="st-field">
+  <label class="st-label" for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="st-dim">(optional)</span>{% endif %}</label>
+  {{ field }}
+  {{ field.errors }}
+</div>

@@ -2,5 +2,56 @@
 {% block title %}Exercises{% endblock %}
 {% block heading %}Exercises{% endblock %}
 {% block content %}
-<div class="st-empty">The exercise library will appear here.</div>
+<form class="st-filters" method="get" action="{% url 'training:exercises' %}"
+      hx-get="{% url 'training:exercises' %}" hx-target="#exercise-results" hx-push-url="true"
+      hx-trigger="input changed delay:300ms from:#id_q, search from:#id_q, change from:select, change from:#id_archived, submit">
+  <div class="d-flex gap-2">
+    <label class="visually-hidden" for="id_q">Search exercises</label>
+    <input class="form-control st-input" type="search" name="q" id="id_q" value="{{ filters.q }}"
+           placeholder="Search exercises" autocomplete="off" maxlength="100">
+    <a class="btn st-btn-ghost text-nowrap" href="{% url 'training:exercise-create' %}">+ New</a>
+  </div>
+  <div class="d-flex gap-2">
+    <label class="visually-hidden" for="id_muscle">Muscle group</label>
+    <select class="form-select st-input" name="muscle" id="id_muscle">
+      {% for value, label in filter_form.fields.muscle.choices %}<option value="{{ value }}"{% if value == filters.muscle %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <label class="visually-hidden" for="id_equipment">Equipment</label>
+    <select class="form-select st-input" name="equipment" id="id_equipment">
+      {% for value, label in filter_form.fields.equipment.choices %}<option value="{{ value }}"{% if value == filters.equipment %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="d-flex gap-2 align-items-center">
+    <label class="visually-hidden" for="id_sort">Sort</label>
+    <select class="form-select st-input st-sort" name="sort" id="id_sort">
+      {% for value, label in filter_form.fields.sort.choices %}<option value="{{ value }}"{% if value == filters.sort %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <label class="st-switch"><input type="checkbox" name="archived" id="id_archived" value="1"{% if filters.archived %} checked{% endif %}> Show archived</label>
+  </div>
+  <noscript><button type="submit" class="btn st-btn-ghost w-100">Apply</button></noscript>
+</form>
+
+{% partialdef results inline %}
+<div id="exercise-results">
+  {% for exercise in page %}
+  <a class="st-card st-list-card" href="{% url 'training:exercise-detail' exercise.pk %}">
+    <div class="flex-grow-1 min-w-0">
+      <div class="st-card-title">{{ exercise.name }}</div>
+      <div class="st-muted small">{{ exercise.get_muscle_group_display }} · {{ exercise.get_equipment_display }}</div>
+    </div>
+    {% if not exercise.is_builtin %}<span class="st-tag">{% if exercise.is_archived %}Archived{% else %}Custom{% endif %}</span>{% endif %}
+    <span class="st-chev" aria-hidden="true">›</span>
+  </a>
+  {% empty %}
+  <div class="st-empty">{% if filters.archived %}No archived exercises.{% else %}No exercises match.{% endif %}</div>
+  {% endfor %}
+  {% if page.paginator.num_pages > 1 %}
+  <nav class="st-pager" aria-label="Pages">
+    {% if page.has_previous %}<a class="btn st-btn-ghost" href="{% querystring page=page.previous_page_number %}" hx-get="{% querystring page=page.previous_page_number %}" hx-target="#exercise-results" hx-push-url="true">‹ Previous</a>{% else %}<span class="btn st-btn-ghost disabled" aria-disabled="true">‹ Previous</span>{% endif %}
+    <span class="st-muted small">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a class="btn st-btn-ghost" href="{% querystring page=page.next_page_number %}" hx-get="{% querystring page=page.next_page_number %}" hx-target="#exercise-results" hx-push-url="true">Next ›</a>{% else %}<span class="btn st-btn-ghost disabled" aria-disabled="true">Next ›</span>{% endif %}
+  </nav>
+  {% endif %}
+</div>
+{% endpartialdef %}
 {% endblock %}
