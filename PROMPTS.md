@@ -823,3 +823,101 @@ SQLite does not enforce a `CharField`'s `max_length` or a `DecimalField`'s `deci
 
 - Committed and pushed Phase 4 with a clean working tree.
 - Wait for the user's approval before beginning Phase 5.
+
+---
+
+### Session 12: Phase 5 Implementation
+
+**Date:** December 3, 2026
+
+**AI Tool:** Claude Code (`/implement` skill, with `/tdd`)
+
+#### Prompts Used
+
+- `/implement`: "Begin Phase 5: Active Workout Adjustments from the approved implementation plan. [...] Add exercises to active workouts using the searchable exercise picker. Add additional sets. Implement Edit layout mode for removing individual sets, removing exercises, and reordering exercises. Require confirmation before removing sets containing recorded values or completed work. Allow empty, unchecked sets to be removed immediately. [...] Present the proposed TDD behaviors and normal tests for my approval before implementation. [...] Wait for my manual verification and approval before marking Phase 5 complete, committing, or pushing. Do not begin Phase 6."
+- Approval: "I approve all three proposed TDD behaviors, the normal tests, and the UI approach, including starting newly added exercises with one empty set." The user asked to keep the logging screen uncluttered; reuse the existing picker and dialog styling; leave all data unchanged when a removal is canceled; treat zero weight as a recorded value; never lose saved values when adding, removing, or reordering; keep completion order and an increasing check counter; make layout changes and renumbering atomic; keep htmx updates from interfering with autosave, checkmarks, or Finish; and keep templates unchanged.
+
+- Phase approval: "I have completed Phase 5 manual browser verification. All of the following checks passed [...] Two-account privacy and archived exercise restrictions were verified through automated tests rather than manually. No additional issues were discovered during manual verification. I approve Phase 5 as complete." The user asked to record the results, finalize this entry, mark the phase complete, re-run all checks, verify nothing sensitive is staged, commit with the message "Add active workout adjustments and edit layout mode (phase 5)", push, and confirm the hash, a clean tree, and sync, and not to begin Phase 6 until approved.
+#### Approved Decisions
+
+- **Add set:** a button at the bottom of each exercise card appends an empty row.
+- **Add exercise:** the existing bottom-sheet picker with live search; exercises already in the workout show "Already added"; archived exercises are not listed. A new exercise goes to the end with **one empty set** and no targets.
+- **Edit layout mode:** turned on from the ⋯ menu and off with Done. Cards show ↑ ↓ ✕; each set row shows ✕ in place of the video button. Outside Edit layout the rows are unchanged.
+- **Confirmation is decided by the server:** ✕ on an empty, unchecked set removes it at once. For a set with any value (weight 0 included) or a checked set, the server deletes nothing and returns a small "Remove set?" dialog; only its Remove button deletes. Removing an exercise always asks. Cancel sends nothing.
+- **Last set:** an exercise keeps at least one set; its ✕ is disabled and the server refuses with "An exercise keeps at least one set. Remove the exercise instead."
+- Removing renumbers positions 1..n and keeps other sets' values and completion order; the check counter never goes back. All requests join the page's single htmx queue. Templates are never written.
+- **TDD behaviors:** (1) removing a set follows the confirmation, last-set, and renumbering rules; (2) adding an exercise is limited to allowed, new exercises; (3) every new endpoint is 404 for another user's or a completed workout and changes nothing.
+- **Normal tests:** add set; reorder; remove exercise (confirmation, deletes its sets, renumbers, empty workout allowed); picker search, "Already added", archived hidden; building an empty workout from scratch through Finish; autosave, check, and Finish still work; POST only; Edit layout markup.
+
+#### TDD Process (actual)
+
+Scaffolding was built first for each cycle, leaving out the rules under test.
+
+1. **Removing a set follows the confirmation, last-set, and renumbering rules** (`training/tests/test_set_removal.py`)
+   - **Scaffolding:** the `training:set-remove` endpoint (scoped to the user's active workout), the `exercise_card` partial, the "Remove set?" dialog partial and `#dialog-slot`, a hidden ✕ on each set row (disabled on an exercise's only set), and a `remove_set()` that simply deleted the set.
+   - **RED:** `AssertionError: Lists differ` at line 64. After removing the empty set 2, set 3 still had position 3 instead of 2 (no renumbering). The test stops at the first failure; the scaffolding also deleted immediately, so the later confirmation and last-set steps were not reached.
+   - **GREEN:** atomic `remove_set(session_set, confirmed)`: refuses the last set ("An exercise keeps at least one set. Remove the exercise instead."), raises `ConfirmationNeeded` without deleting when `has_recorded_work()` (checked, or any of weight, reps, RPE entered, weight 0 included) and the request is not confirmed, otherwise deletes and renumbers the exercise's sets 1..n. The check counter and other sets' values and check order are not touched. The test passed; full suite 83 tests OK.
+2. **Adding an exercise is limited to allowed, new exercises** (`training/tests/test_session_add_exercise.py`)
+   - **Scaffolding:** the picker endpoint (`training:session-exercise-picker`, "Already added" marks, archived hidden), the `training:session-exercise-add` endpoint with an unscoped exercise lookup, the `cards` partial, the "+ Add exercise" button and bottom sheet, and `add_exercise()` (end position, one empty set) without the duplicate check.
+   - **Mechanical fix to the scaffolding before approval:** the first run raised `IntegrityError: UNIQUE constraint failed: training_sessionexercise.session_id, training_sessionexercise.exercise_id` (the Phase 4 database constraint caught the duplicate and the request crashed). The scaffolding now turns that database error into a generic refusal ("This exercise can’t be added."), so the test fails on an assertion.
+   - **RED:** `AssertionError: False is not true : Couldn't find 'Barbell Bench Press is already in this workout.'` at line 82 (the duplicate got only the generic refusal). Adding the built-in and the own custom exercise already passed.
+   - **GREEN:** the add view validates the posted id with a new `AddExerciseForm` (a `ModelChoiceField` limited to `picker_exercises(user)`: built-ins plus the user's active custom exercises), so unknown, blank, malformed, archived, and other users' ids are invalid and return 404 without a server error. `add_exercise()` refuses a duplicate with "{name} is already in this workout." (422, shown above the cards); the database uniqueness constraint stays as the backstop. The new exercise goes at the end with one empty, unchecked set and no targets, in one transaction. The test passed; full suite 84 tests OK.
+3. **Every new endpoint works only on the user's own active workout** (`training/tests/test_session_adjust_access.py`)
+   - **Scaffolding:** Add set (`training:session-set-add`), move up/down (`training:session-exercise-move`), and remove exercise (`training:session-exercise-remove`, always confirmed through the server-sent dialog), with their services (`add_set`, `move_exercise`, `remove_exercise`, each atomic and renumbering) and an **unscoped** exercise lookup (workout id and exercise id only). Edit layout mode: an "Edit layout" item in the ⋯ menu, a Done bar, ↑ ↓ ✕ on each card, and ✕ in place of the video button, all hidden outside Edit layout.
+   - **Mechanical fixes to the test before approval:** (a) the "own workout id with another user's ids" case wrongly included the picker and Add exercise, which take only a workout id (Bob's own active workout, so 200 was correct); that case now covers only the endpoints that take exercise or set ids. (b) Each wrongly accepted request changed data and made later attempts fail too; each attempt now runs inside a savepoint that is rolled back.
+   - **RED:** 6 failures, all `AssertionError: 200 != 404`: Add set, move, and remove exercise accepted Bob's requests on Alice's active workout and Alice's requests on her own finished workout. The picker, Add exercise, and set removal already returned 404 (they were scoped in cycles 1–2), and so did the mixed-id attempts (the lookup already requires the exercise to belong to the workout in the URL).
+   - **GREEN:** `own_active_items(user, session_pk)` scopes the exercise lookup of Add set, move, and remove exercise to the user's own active workout and to the workout in the URL. The test passed; full suite 85 tests OK.
+- **REFACTOR:** the confirmation dialog and card rendering were pulled into small view helpers (`confirm_dialog`, `render_card`, `render_cards`) shared by set and exercise removal. Ruff sorted imports and reformatted lines; the tests were re-run and passed.
+- Further cycle approval prompts: Cycle 1 GREEN: "Ensure that: Empty, unchecked sets are removed immediately. Any recorded value, including zero weight, requires confirmation [...] The completion counter never decreases or reuses previous completion numbers." Cycle 2 GREEN: "Unknown, blank, and malformed exercise IDs are handled safely without server errors. Duplicate exercises are rejected with a clear message naming the exercise. Retain the database uniqueness constraint as a backstop." Cycle 3 GREEN: "Mixed workout, exercise, and set IDs are rejected. Completed workouts cannot be modified through active-workout endpoints. [...] Verify the Edit layout controls, exercise picker, confirmation dialogs, and HTMX interactions in the browser. Pay particular attention to rapid autosave followed by layout adjustments and confirmation cancellation."
+
+#### Work Completed
+
+- **Services** (`training/services.py`): `add_exercise`, `add_set`, `move_exercise`, `remove_exercise`, `remove_set`, `has_recorded_work`, `own_active_items`, and a `ConfirmationNeeded` signal. Each change runs in one transaction and renumbers positions 1..n where needed. The check counter is never changed by layout actions.
+- **Forms:** `AddExerciseForm` (exercise limited to the picker's list) and `MoveExerciseForm` (up or down).
+- **Endpoints** (all POST except the picker, all scoped to the user's own active workout): `session-exercise-picker`, `session-exercise-add`, `session-set-add`, `session-exercise-move`, `session-exercise-remove`, `set-remove`.
+- **Workout page:**
+  - "+ Add set" on each card as a quiet text button, and "+ Add exercise" below the cards, opening the existing bottom-sheet picker (live search, "Already added", archived hidden; picking closes the sheet).
+  - Edit layout mode from the ⋯ menu, with a Done bar: ↑ ↓ ✕ on each card and ✕ in place of each set's video button; hidden outside Edit layout.
+  - Confirmations come from the server as a small dialog (same style as Finish and Discard) in `#dialog-slot`; Cancel only closes it.
+  - Every new request joins the page's single htmx queue, so autosave, ✓, layout changes, and Finish run in order.
+- No model changes and no migrations. Templates are never written by any Phase 5 action.
+
+#### Validation: database vs. server
+
+| Rule | Server-side (form or service) | Database constraint |
+|---|---|---|
+| Only built-in or own active custom exercises can be added | Yes | No |
+| No exercise twice in a workout | Yes (named message) | Yes (backstop) |
+| Confirmation for recorded work; removing an exercise always asks | Yes | No |
+| An exercise keeps at least one set | Yes | No |
+| Move direction up or down | Yes | No |
+| Renumbering after removal or move | Yes (atomic) | No |
+| Own active workout only; ids must belong to the workout in the URL | Yes (scoped lookups → 404) | No |
+
+#### Verification Results
+
+- **Tests:** 95 tests, OK (13 new). Besides the TDD tests, regular tests in `training/tests/test_session_adjustments.py` cover:
+  - Add set appends an empty row at the next position and keeps other values;
+  - ↑/↓ swap positions, the ends don't move, an invalid direction is 422, values and check order are kept, and the first ↑ and last ↓ are disabled;
+  - removing an exercise asks first, then deletes its sets and renumbers the rest; removing every exercise leaves a valid empty workout and the template unchanged;
+  - picker search, one "Already added", archived and other users' exercises hidden; malformed ids (`abc`, `1.5`, `-1`, `0`) are 404;
+  - an empty workout built from scratch (two exercises, an added set, one checked set, one entered but unchecked) finishes with only the checked set;
+  - every adjust endpoint is POST only; Edit layout markup (menu item, tools, ✕ per set, the sole set's ✕ disabled, Add set, Add exercise).
+- **Checks:** `manage.py check` no issues; `makemigrations --check` no changes; `ruff check` all checks passed; `ruff format --check` 45 files formatted.
+- **Browser (headless Chrome):** the interaction harness passed (autosave always ran before the ✕, ✓, ↑, and Add set that followed it; Cancel left data unchanged; the picker marked and closed), and 360 px screenshots of normal mode, Edit layout, and the picker showed no horizontal overflow. Details in `docs/verification/phase-5.md`.
+- **Manual browser verification by the user (December 3, 2026):** all eight reported checks passed: clean normal screen; adding sets; removing sets (Cancel, weight-0 protection, renumbering, last set kept); reordering and removing exercises with values kept and leaving Edit layout; picker search and add; an empty workout built from scratch and finished; templates unchanged; 360 px without horizontal scrolling. Two-account privacy and archived-exercise restrictions were not checked manually; the user accepted them based on the automated tests. No issues were found.
+- **Phase 5 status:** complete, approved by the user. Recorded in `docs/verification/phase-5.md` and marked in the implementation plan.
+
+#### Corrections and Changes
+
+- **Cycle 2 scaffolding crashed instead of failing:** fixed before approval (see TDD Process).
+- **Cycle 3 test cascaded and included two endpoints wrongly:** fixed before approval (see TDD Process).
+- **"+ Add set" cluttered the logging screen:** restyled as a quiet text button after the 360 px screenshots.
+- **Move direction read without a form:** now validated by `MoveExerciseForm`.
+- **Stale screenshot:** the dev server ran with `--noreload` and served the cached template; it was restarted and the screenshot retaken.
+- **Cleanup:** this time only the temporary account's own login sessions were deleted (in Phase 4, all dev-database sessions had been cleared).
+
+#### Next Steps
+
+- Committed and pushed Phase 5 with a clean working tree.
+- Wait for the user's approval before beginning Phase 6.

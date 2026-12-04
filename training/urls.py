@@ -30,6 +30,36 @@ urlpatterns = [
         views.set_check,
         name="set-check",
     ),
+    path(
+        "sessions/<int:session_pk>/sets/<int:set_pk>/remove/",
+        views.set_remove,
+        name="set-remove",
+    ),
+    path(
+        "sessions/<int:pk>/exercises/",
+        views.session_exercise_picker,
+        name="session-exercise-picker",
+    ),
+    path(
+        "sessions/<int:pk>/exercises/add/",
+        views.session_exercise_add,
+        name="session-exercise-add",
+    ),
+    path(
+        "sessions/<int:session_pk>/exercises/<int:item_pk>/sets/add/",
+        views.session_set_add,
+        name="session-set-add",
+    ),
+    path(
+        "sessions/<int:session_pk>/exercises/<int:item_pk>/move/",
+        views.session_exercise_move,
+        name="session-exercise-move",
+    ),
+    path(
+        "sessions/<int:session_pk>/exercises/<int:item_pk>/remove/",
+        views.session_exercise_remove,
+        name="session-exercise-remove",
+    ),
     path("history/<int:pk>/", views.history_detail, name="history-detail"),
     path("exercises/", views.exercises, name="exercises"),
     path("exercises/new/", views.exercise_create, name="exercise-create"),

@@ -181,6 +181,10 @@ class SessionError(Exception):
     """A workout action that the rules refuse; the message is shown to the user."""
 
 
+class ConfirmationNeeded(Exception):
+    """The action would delete recorded work; ask the user to confirm first."""
+
+
 def own_sessions(user):
     return WorkoutSession.objects.filter(user=user)
 
@@ -192,6 +196,13 @@ def own_active_sessions(user):
 
 def active_session(user):
     return own_active_sessions(user).first()
+
+
+def own_active_items(user, session_pk):
+    """Exercises of the user's active session ``session_pk``."""
+    return SessionExercise.objects.select_related("session", "exercise").filter(
+        session__in=own_active_sessions(user), session_id=session_pk
+    )
 
 
 def own_active_sets(user, session_pk):
@@ -331,6 +342,87 @@ def renumber(rows):
         row.position = position
     if rows:
         type(rows[0]).objects.bulk_update(rows, ["position"])
+
+
+@transaction.atomic
+def add_exercise(session, exercise):
+    """Add an exercise at the end of the workout with one empty set, no targets.
+
+    Callers pass only exercises the user may newly add (``picker_exercises``).
+    A duplicate is refused by name; the database constraint is the backstop.
+    """
+    if session.items.filter(exercise=exercise).exists():
+        raise SessionError(f"{exercise.name} is already in this workout.")
+    last = session.items.order_by("-position").first()
+    try:
+        with transaction.atomic():  # the database refuses duplicates (backstop)
+            item = SessionExercise.objects.create(
+                session=session,
+                exercise=exercise,
+                position=last.position + 1 if last else 1,
+            )
+    except IntegrityError as error:
+        raise SessionError("This exercise can’t be added.") from error
+    SessionSet.objects.create(session_exercise=item, position=1)
+    return item
+
+
+@transaction.atomic
+def add_set(item):
+    """Append an empty, unchecked set to an exercise of an active workout."""
+    last = item.sets.order_by("-position").first()
+    return SessionSet.objects.create(
+        session_exercise=item, position=last.position + 1 if last else 1
+    )
+
+
+@transaction.atomic
+def move_exercise(item, direction):
+    """Swap an exercise with its neighbour ("up" or "down"); no-op at the ends."""
+    items = list(item.session.items.order_by("position"))
+    index = next(i for i, row in enumerate(items) if row.pk == item.pk)
+    other = index - 1 if direction == "up" else index + 1
+    if 0 <= other < len(items):
+        items[index], items[other] = items[other], items[index]
+        renumber(items)
+
+
+@transaction.atomic
+def remove_exercise(item, confirmed=False):
+    """Remove an exercise and its sets (always confirmed); renumber the rest."""
+    if not confirmed:
+        raise ConfirmationNeeded
+    session = item.session
+    item.delete()
+    renumber(session.items.order_by("position"))
+
+
+def has_recorded_work(session_set):
+    """Checked, or any value entered (weight 0 counts). Phase 8 adds videos."""
+    return session_set.is_completed or any(
+        value is not None
+        for value in (session_set.weight, session_set.reps, session_set.rpe)
+    )
+
+
+@transaction.atomic
+def remove_set(session_set, confirmed=False):
+    """Remove one set of an active workout and renumber the rest 1..n.
+
+    An exercise keeps at least one set. A set with recorded work is removed only
+    when ``confirmed``; otherwise ConfirmationNeeded is raised and nothing
+    changes. Other sets keep their values and check order, and the session's
+    check counter is untouched, so check numbers are never reused.
+    """
+    item = session_set.session_exercise
+    if item.sets.count() <= 1:
+        raise SessionError(
+            "An exercise keeps at least one set. Remove the exercise instead."
+        )
+    if has_recorded_work(session_set) and not confirmed:
+        raise ConfirmationNeeded
+    session_set.delete()
+    renumber(item.sets.order_by("position"))
 
 
 def discard_session(session):

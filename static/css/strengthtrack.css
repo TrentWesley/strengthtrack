@@ -165,3 +165,15 @@ textarea.st-input.form-control { height: auto; min-height: 90px; }
 .st-sets-inline { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .st-sets-inline span { font-size: 13px; background: var(--st-field); border-radius: 8px; padding: 3px 8px; }
 #name-errors:empty { display: none; }
+
+/* Edit layout mode (active workout): controls appear only while editing. */
+.st-ex-tools, .st-remove-set, .st-edit-bar { display: none; }
+.st-editing .st-ex-tools { display: flex; flex-shrink: 0; }
+.st-editing .st-remove-set { display: inline-flex; width: 32px; height: 40px; border: 0; background: transparent; color: var(--st-red); }
+.st-editing .st-remove-set:disabled { opacity: .3; }
+.st-editing .st-vid { display: none; }
+.st-editing .st-edit-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; padding: 8px 10px; border: 1px solid var(--st-line2); border-radius: 10px; color: var(--st-muted); }
+.st-list-errors:empty { display: none; }
+/* "+ Add set": a quiet text button so the logging screen stays uncluttered. */
+.st-add-set { display: block; width: 100%; margin-top: 2px; padding: 8px 0 2px; border: 0; background: transparent; color: var(--st-muted); font-size: 14px; }
+.st-add-set:hover, .st-add-set:focus-visible { color: var(--st-text); }

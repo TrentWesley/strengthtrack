@@ -1,7 +1,7 @@
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models.functions import Lower
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.cache import patch_vary_headers
@@ -9,8 +9,10 @@ from django.views.decorators.http import require_POST
 
 from . import services
 from .forms import (
+    AddExerciseForm,
     ExerciseForm,
     LibraryFilterForm,
+    MoveExerciseForm,
     SetFieldForm,
     TemplateNameForm,
     TemplateRowFormSet,
@@ -286,13 +288,150 @@ def set_update(request, session_pk, set_pk):
 def set_check(request, session_pk, set_pk):
     """Check or uncheck a set; re-render just that row."""
     session_set = active_set(request, session_pk, set_pk)
-    context = {"set": session_set, "session": session_set.session_exercise.session}
+    context = {
+        "set": session_set,
+        "session": session_set.session_exercise.session,
+        "set_count": session_set.session_exercise.sets.count(),
+    }
     try:
         services.toggle_set(session_set)
     except services.SessionError as error:
         context["row_errors"] = [str(error)]
         return render(request, "training/session.html#set_row", context, status=422)
     return render(request, "training/session.html#set_row", context)
+
+
+def session_exercise_picker(request, pk):
+    """Picker results for the active workout; exercises already in it are marked."""
+    session = get_object_or_404(services.own_active_sessions(request.user), pk=pk)
+    q = request.GET.get("q", "").strip()[:100]
+    results = services.picker_exercises(request.user)
+    if q:
+        results = results.filter(name__icontains=q)
+    context = {
+        "session": session,
+        "results": results.order_by(Lower("name"), "pk"),
+        "added": set(session.items.values_list("exercise_id", flat=True)),
+    }
+    return render(request, "training/session.html#picker", context)
+
+
+@require_POST
+def session_exercise_add(request, pk):
+    """Add the picked exercise; re-render the exercise cards."""
+    session = get_object_or_404(services.own_active_sessions(request.user), pk=pk)
+    form = AddExerciseForm(
+        request.POST, exercises=services.picker_exercises(request.user)
+    )
+    if not form.is_valid():  # unknown, blank, malformed, archived, or not yours
+        raise Http404
+    try:
+        services.add_exercise(session, form.cleaned_data["exercise"])
+    except services.SessionError as error:
+        return render_cards(request, session, status=422, list_errors=[str(error)])
+    return render_cards(request, session)
+
+
+def active_item(request, session_pk, item_pk):
+    """An exercise of the user's own active workout; anything else is 404."""
+    return get_object_or_404(
+        services.own_active_items(request.user, session_pk), pk=item_pk
+    )
+
+
+def render_card(request, item, status=200, **extra):
+    context = {
+        "session": item.session,
+        "item": item,
+        "last_position": item.session.items.count(),
+    } | extra
+    return render(
+        request, "training/session.html#exercise_card", context, status=status
+    )
+
+
+def render_cards(request, session, status=200, **extra):
+    context = {"session": session, "cards": services.session_cards(session)} | extra
+    return render(request, "training/session.html#cards", context, status=status)
+
+
+def confirm_dialog(request, session, title, text, action, target):
+    """A confirmation dialog, sent to the page's dialog slot instead of the target."""
+    response = render(
+        request,
+        "training/session.html#remove_dialog",
+        {
+            "session": session,
+            "title": title,
+            "text": text,
+            "action": action,
+            "target": target,
+        },
+    )
+    response["HX-Retarget"] = "#dialog-slot"
+    response["HX-Reswap"] = "innerHTML"
+    return response
+
+
+@require_POST
+def session_set_add(request, session_pk, item_pk):
+    item = active_item(request, session_pk, item_pk)
+    services.add_set(item)
+    return render_card(request, item)
+
+
+@require_POST
+def session_exercise_move(request, session_pk, item_pk):
+    item = active_item(request, session_pk, item_pk)
+    form = MoveExerciseForm(request.POST)
+    if not form.is_valid():
+        return render_cards(
+            request, item.session, status=422, list_errors=["Choose up or down."]
+        )
+    services.move_exercise(item, form.cleaned_data["direction"])
+    return render_cards(request, item.session)
+
+
+@require_POST
+def session_exercise_remove(request, session_pk, item_pk):
+    item = active_item(request, session_pk, item_pk)
+    try:
+        services.remove_exercise(item, confirmed="confirmed" in request.POST)
+    except services.ConfirmationNeeded:
+        return confirm_dialog(
+            request,
+            item.session,
+            f"Remove {item.exercise.name}?",
+            "This exercise and all its sets will be removed from this workout.",
+            request.path,
+            "#session-cards",
+        )
+    return render_cards(request, item.session)
+
+
+@require_POST
+def set_remove(request, session_pk, set_pk):
+    """Remove one set (Edit layout ✕); re-render its exercise card.
+
+    If the set holds recorded work and the request isn't confirmed, nothing is
+    deleted and a confirmation dialog is returned instead.
+    """
+    session_set = active_set(request, session_pk, set_pk)
+    item = session_set.session_exercise
+    try:
+        services.remove_set(session_set, confirmed="confirmed" in request.POST)
+    except services.ConfirmationNeeded:
+        return confirm_dialog(
+            request,
+            item.session,
+            "Remove set?",
+            f"Set {session_set.position} has recorded values. Removing it deletes them.",
+            request.path,
+            f"#card-{item.pk}",
+        )
+    except services.SessionError as error:
+        return render_card(request, item, status=422, card_errors=[str(error)])
+    return render_card(request, item)
 
 
 @require_POST

@@ -396,6 +396,8 @@ Standard DoD.
 
 ## Phase 5: Adjusting a Workout in Progress (Edit Layout Mode)
 
+> **Status: Complete** (approved by the user on December 3, 2026). Verification: `docs/verification/phase-5.md`.
+
 **User stories:** 29 (edit and uncheck), 30, 31
 
 ### Objectives

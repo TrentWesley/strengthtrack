@@ -207,6 +207,20 @@ WEIGHT_ERROR = "Weight must be 0 or more (up to 2 decimals)."
 DECIMAL_KEYS = ("invalid", "min_value", "max_value", "max_digits", "max_decimal_places")
 
 
+class AddExerciseForm(forms.Form):
+    """The exercise picked for the active workout, limited to ``exercises``."""
+
+    exercise = forms.ModelChoiceField(queryset=None)
+
+    def __init__(self, *args, exercises, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["exercise"].queryset = exercises
+
+
+class MoveExerciseForm(forms.Form):
+    direction = forms.ChoiceField(choices=(("up", "Up"), ("down", "Down")))
+
+
 class SetFieldForm(forms.Form):
     """Autosave of one set field (PRD 9.1). Weight is in pounds; 0 is allowed
     for bodyweight work. All fields may be blank; checking needs weight and reps."""

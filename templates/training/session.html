@@ -13,6 +13,7 @@
 <div class="dropdown">
   <button class="st-icon-btn border-0 bg-transparent" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Workout options">{% include "icons/more.svg" %}</button>
   <ul class="dropdown-menu dropdown-menu-end st-menu">
+    <li><button type="button" class="dropdown-item" hx-on:click="document.getElementById('session-page').classList.add('st-editing')">Edit layout</button></li>
     <li><button type="button" class="dropdown-item st-danger-text" data-bs-toggle="modal" data-bs-target="#discard-dialog">Discard workout</button></li>
   </ul>
 </div>
@@ -23,18 +24,30 @@
 {# so a value typed just before tapping ✓ or Finish is saved first. #}
 <div id="session-page">
 <div class="st-error mb-2" id="name-errors" role="alert"></div>
-{% for item in cards %}
-<section class="st-card st-ex" aria-labelledby="ex-{{ item.pk }}">
-  <div class="st-card-title" id="ex-{{ item.pk }}">{{ item.exercise.name }}</div>
-  <div class="st-muted small">{% if item.target_text %}{{ item.target_text }} · {% endif %}No previous workout</div>
-  <div class="st-grid st-grid-head" aria-hidden="true"><span>Set</span><span>Previous</span><span>lb</span><span>Reps</span><span>RPE</span><span></span><span></span></div>
-  {% for set in item.sets.all %}{% partial set_row %}{% endfor %}
-</section>
-{% empty %}
-<div class="st-empty">No exercises yet.</div>
-{% endfor %}
+<div class="st-edit-bar">
+  <span>Editing layout</span>
+  <button type="button" class="btn st-btn-primary st-btn-sm" hx-on:click="document.getElementById('session-page').classList.remove('st-editing')">Done</button>
+</div>
+{% partial cards %}
+<button type="button" class="btn st-btn-ghost w-100 mt-1" data-bs-toggle="offcanvas" data-bs-target="#exercise-picker">+ Add exercise</button>
 <p class="st-hint text-center mt-3">Your progress saves automatically. You can close the app and resume later.</p>
 </div>
+<div class="offcanvas offcanvas-bottom st-sheet" tabindex="-1" id="exercise-picker" aria-labelledby="exercise-picker-title">
+  <div class="offcanvas-header">
+    <h2 class="offcanvas-title st-card-title" id="exercise-picker-title">Add exercise</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+  </div>
+  <div class="offcanvas-body pt-0">
+    <label class="visually-hidden" for="picker-q">Search exercises</label>
+    <input class="form-control st-input mb-2" type="search" id="picker-q" name="q" placeholder="Search exercises" autocomplete="off" maxlength="100">
+    <div id="picker-results" hx-get="{% url 'training:session-exercise-picker' session.pk %}" hx-include="#picker-q"
+         hx-trigger="show.bs.offcanvas from:#exercise-picker, input changed delay:300ms from:#picker-q, search from:#picker-q">
+      <div class="st-muted small">Loading…</div>
+    </div>
+  </div>
+</div>
+{# Removal confirmations are sent here by the server and shown as a small dialog. #}
+<div id="dialog-slot" hx-on::after-settle="const m = this.querySelector('.modal'); if (m) bootstrap.Modal.getOrCreateInstance(m).show()"></div>
 
 <div class="modal fade" id="finish-dialog" tabindex="-1" aria-labelledby="finish-dialog-title" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-sm">
@@ -69,6 +82,76 @@
 </div>
 {% endblock %}
 
+{% partialdef cards %}
+<div id="session-cards">
+  <div class="st-error st-list-errors mb-2" role="alert">{% for e in list_errors %}<div>{{ e }}</div>{% endfor %}</div>
+  {% with last_position=cards|length %}{% for item in cards %}
+  {% partial exercise_card %}
+  {% empty %}
+  <div class="st-empty">No exercises yet. Add one below.</div>
+  {% endfor %}{% endwith %}
+</div>
+{% endpartialdef %}
+
+{% partialdef picker %}
+{% for exercise in results %}
+{% if exercise.pk in added %}
+<div class="st-pick st-pick-added"><span class="flex-grow-1 min-w-0">{{ exercise.name }}</span><span class="st-tag">Already added</span></div>
+{% else %}
+<button type="button" class="st-pick" data-bs-dismiss="offcanvas"
+        hx-post="{% url 'training:session-exercise-add' session.pk %}" hx-vals='{"exercise": "{{ exercise.pk }}"}' hx-target="#session-cards" hx-swap="outerHTML" hx-sync="#session-page:queue all">
+  <span class="flex-grow-1 min-w-0">{{ exercise.name }}<span class="d-block st-muted small">{{ exercise.get_muscle_group_display }} · {{ exercise.get_equipment_display }}</span></span>
+  <span class="st-chev" aria-hidden="true">+</span>
+</button>
+{% endif %}
+{% empty %}
+<div class="st-empty py-4">No exercises match.</div>
+{% endfor %}
+{% endpartialdef %}
+
+{% partialdef exercise_card %}
+<section class="st-card st-ex" id="card-{{ item.pk }}" aria-labelledby="ex-{{ item.pk }}">
+  <div class="d-flex align-items-start gap-1">
+    <div class="flex-grow-1 min-w-0">
+      <div class="st-card-title" id="ex-{{ item.pk }}">{{ item.exercise.name }}</div>
+      <div class="st-muted small">{% if item.target_text %}{{ item.target_text }} · {% endif %}No previous workout</div>
+    </div>
+    {% url 'training:session-exercise-move' session.pk item.pk as move_url %}
+    <div class="st-ex-tools">
+      <button type="button" class="st-icon-btn st-icon-sm" aria-label="Move {{ item.exercise.name }} up"{% if item.position == 1 %} disabled{% endif %}
+              hx-post="{{ move_url }}" hx-vals='{"direction": "up"}' hx-target="#session-cards" hx-swap="outerHTML" hx-sync="#session-page:queue all">{% include "icons/up.svg" %}</button>
+      <button type="button" class="st-icon-btn st-icon-sm" aria-label="Move {{ item.exercise.name }} down"{% if item.position == last_position %} disabled{% endif %}
+              hx-post="{{ move_url }}" hx-vals='{"direction": "down"}' hx-target="#session-cards" hx-swap="outerHTML" hx-sync="#session-page:queue all">{% include "icons/down.svg" %}</button>
+      <button type="button" class="st-icon-btn st-icon-sm st-danger-text" aria-label="Remove {{ item.exercise.name }}"
+              hx-post="{% url 'training:session-exercise-remove' session.pk item.pk %}" hx-target="#session-cards" hx-swap="outerHTML" hx-sync="#session-page:queue all">{% include "icons/x.svg" %}</button>
+    </div>
+  </div>
+  <div class="st-grid st-grid-head" aria-hidden="true"><span>Set</span><span>Previous</span><span>lb</span><span>Reps</span><span>RPE</span><span></span><span></span></div>
+  {% with sets=item.sets.all %}{% with set_count=sets|length %}{% for set in sets %}{% partial set_row %}{% endfor %}{% endwith %}{% endwith %}
+  <div class="st-error st-set-errors" role="alert">{% for e in card_errors %}<div>{{ e }}</div>{% endfor %}</div>
+  <button type="button" class="st-add-set"
+          hx-post="{% url 'training:session-set-add' session.pk item.pk %}" hx-target="#card-{{ item.pk }}" hx-swap="outerHTML" hx-sync="#session-page:queue all">+ Add set</button>
+</section>
+{% endpartialdef %}
+
+{% partialdef remove_dialog %}
+<div class="modal fade" tabindex="-1" aria-labelledby="remove-dialog-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content st-dialog">
+      <div class="modal-body">
+        <h2 class="st-card-title mb-2" id="remove-dialog-title">{{ title }}</h2>
+        <p class="st-muted mb-3">{{ text }}</p>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn st-btn-ghost flex-grow-1" data-bs-dismiss="modal">Cancel</button>
+          <button type="button" class="btn st-btn-danger flex-grow-1" data-bs-dismiss="modal"
+                  hx-post="{{ action }}" hx-vals='{"confirmed": "1"}' hx-target="{{ target }}" hx-swap="outerHTML" hx-sync="#session-page:queue all">Remove</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endpartialdef %}
+
 {% partialdef set_row %}
 <div class="st-set{% if set.is_completed %} done{% endif %}" id="set-{{ set.pk }}">
   <div class="st-grid st-row">
@@ -85,6 +168,8 @@
            hx-post="{{ save_url }}" hx-trigger="change" hx-target="#set-{{ set.pk }}-errors" hx-sync="#session-page:queue all"
            hx-on::after-request="this.setAttribute('aria-invalid', event.detail.xhr.status === 422)">
     <button type="button" class="st-icon-btn st-vid" disabled aria-label="Video (not available yet)">{% include "icons/video.svg" %}</button>
+    <button type="button" class="st-icon-btn st-remove-set" aria-label="Remove set {{ set.position }}"{% if set_count == 1 %} disabled title="An exercise keeps at least one set"{% endif %}
+            hx-post="{% url 'training:set-remove' session.pk set.pk %}" hx-target="#card-{{ set.session_exercise_id }}" hx-swap="outerHTML" hx-sync="#session-page:queue all">{% include "icons/x.svg" %}</button>
     <button type="button" class="st-check{% if set.is_completed %} on{% endif %}" aria-pressed="{{ set.is_completed|yesno:'true,false' }}"
             aria-label="{% if set.is_completed %}Uncheck{% else %}Complete{% endif %} set {{ set.position }}"
             hx-post="{% url 'training:set-check' session.pk set.pk %}" hx-target="#set-{{ set.pk }}" hx-swap="outerHTML" hx-sync="#session-page:queue all">{% include "icons/check.svg" %}</button>
