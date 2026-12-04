@@ -1230,5 +1230,6 @@ Scaffolding was built first for each cycle, leaving out the rules under test.
 
 #### Next Steps
 
-- Phase 9 approved; marked complete in the plan, committed, pushed, and checked from a fresh GitHub clone.
+- Phase 9 approved; marked complete in the plan; committed and pushed as `6a054f8` ("Add integration tests, demo data, README, and template ordering (phase 9)").
+- **Fresh GitHub clone (actual):** cloned `6a054f8` into a new temporary folder and followed the README: `uv sync`, `migrate` (through `0010`), `seed_demo` (twice; the second left the account unchanged), `runserver`, demo login with Push, Pull, Legs; 144 tests OK, `check`, `makemigrations --check`, and Ruff clean. Recorded in `docs/verification/phase-9.md` (commit `ebab389`); the clone was deleted.
 - `REFLECTION.md` is left for the user.
