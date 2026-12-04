@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="st-auth">
+  <div class="st-brand">{% include "icons/dumbbell.svg" %}<span>StrengthTrack</span></div>
+  {# Auth pages replace the app shell, so they must show (and consume) messages too. #}
+  {% include "includes/messages.html" %}
+  {% block auth_content %}{% endblock %}
+</div>
+{% endblock %}

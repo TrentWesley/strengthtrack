@@ -10,3 +10,8 @@ dependencies = [
 dev = [
     "ruff>=0.17.6",
 ]
+
+[tool.ruff]
+# Not project code: Django-generated migrations, and Markdown docs (whose code
+# blocks are illustrative sketches). Neither is linted or formatted.
+extend-exclude = ["*/migrations/*", "*.md"]

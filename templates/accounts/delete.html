@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Delete account{% endblock %}
+{% block back %}<a class="st-icon-btn" href="{% url 'accounts:account' %}" aria-label="Back">{% include "icons/back.svg" %}</a>{% endblock %}
+{% block heading %}Delete account{% endblock %}
+{% block header_actions %}{% endblock %}
+{% block content %}
+<div class="st-card">
+  <div class="st-card-title mb-2">This can't be undone</div>
+  <p class="st-muted mb-0">Your account, workouts, templates, custom exercises, and videos will be permanently deleted. Enter your password to confirm.</p>
+</div>
+<form method="post" novalidate>
+  {% csrf_token %}
+  {% include "includes/field.html" with field=form.password type="password" autocomplete="current-password" %}
+  <div class="d-flex gap-2 mt-3">
+    <a class="btn st-btn-ghost flex-grow-1" href="{% url 'accounts:account' %}">Cancel</a>
+    <button type="submit" class="btn st-btn-danger flex-grow-1">Delete account</button>
+  </div>
+</form>
+{% endblock %}

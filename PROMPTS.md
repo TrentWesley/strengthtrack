@@ -480,3 +480,98 @@ Approved phases (the user approved all nine as proposed, with no merging or spli
 
 - Committed and pushed the approved plan and documentation.
 - Wait for the user's instructions before beginning Phase 1.
+
+---
+
+### Session 8: Phase 1 Implementation
+
+**Date:** December 3, 2026
+
+**AI Tool:** Claude Code (`/implement` skill, with `/tdd`)
+
+#### Prompts Used
+
+- `/implement`: "Begin Phase 1: Foundation and Accounts from the approved implementation plan at docs/plans/strengthtrack-plan.md. Follow CLAUDE.md, the approved PRD, the design decisions, and the Option A prototype. Implement only Phase 1. [...] Create the custom user model before running the first database migration. Add private_media/ to .gitignore. [...] Follow TDD for authentication, authorization, and validation requirements. Run all automated tests, Django system checks, Ruff linting, and Ruff formatting checks. [...] Wait for me to complete manual browser verification before marking Phase 1 complete, committing, or pushing. Do not begin Phase 2."
+- TDD behavior approval: "I approve all three proposed test-first behaviors. [...] Record the actual TDD process, including failing tests before implementation and passing tests afterward, in PROMPTS.md."
+- Manual verification report: "During manual browser verification, I noticed that the 'Your account has been deleted' success message appeared on the Workout page after signing in again. Investigate why the message persisted after login. Ensure the deletion confirmation appears on the login page and does not carry over into a subsequent authenticated session. Make the necessary correction, add a regression test, and rerun the automated checks. [...] The mobile layout otherwise looks good. Do not commit or begin Phase 2 yet."
+- Phase approval: "I approve Phase 1 as complete. All core manual functionality checks, mobile layout, administrator access, and Git verification passed. I ran git status --short and confirmed that db.sqlite3, private_media/, .env, and .venv/ were not listed. I accept the account deletion message correction based on the passing automated regression test. I did not manually retest the correction, so document that accurately. [...] Commit and push all Phase 1 changes to GitHub. [...] Wait for my instructions before beginning Phase 2."
+- Cycle approvals: the user approved each RED test as written, asked that email uniqueness also be enforced at the database level and covered by a test, asked that the temporary middleware removal be documented, and asked that account deletion require POST, the correct password, and an authenticated user, with video cleanup deferred to Phase 8.
+
+#### Work Completed
+
+- Created the Django project (`config`) and the `accounts` and `training` apps with uv.
+- **Custom user model before the first migration:** `accounts.User` (email login, no username or name fields), with a manager that lowercases emails. `AUTH_USER_MODEL` was set, and the first migration (`accounts/0001_initial`) contains it. `migrate` was run only after that. (An empty 0-byte `db.sqlite3` with no tables appeared when `makemigrations` opened a connection; it was deleted, and no migration had been applied before the custom user existed.)
+- Added `private_media/` to `.gitignore`.
+- Settings:
+  - environment-based secret key, debug, and allowed hosts, with local defaults;
+  - `LoginRequiredMiddleware`;
+  - fixed 30-day sessions;
+  - the four password validators;
+  - `America/Chicago` with `USE_TZ`;
+  - `MEDIA_ROOT = private_media/` with no media route;
+  - project `templates/` and `static/`.
+- Accounts:
+  - registration (logs in and opens the Workout tab);
+  - login, with a generic error and the "ask the administrator" note;
+  - POST-only logout;
+  - an account page;
+  - password change (stays logged in, with a confirmation message);
+  - account deletion with password confirmation;
+  - an email-based Django admin for password resets.
+- UI: the Option A dark theme ported into the project stylesheet, a base layout (header with account icon, three bottom tabs with icons and labels, messages area), auth pages, account pages, and placeholder Workout, History, and Exercises tabs. Inline SVG icons; no icon library.
+- Vendored Bootstrap 5.3.9 (CSS and JS bundle, with LICENSE) and htmx 2.0.11 (with LICENSE) under `static/vendor/`. CSRF is sent through `hx-headers` on `<body>`, and an `htmx-config` meta tag lets 422 responses swap.
+- Added Ruff configuration to `pyproject.toml`, excluding Django migrations and Markdown files.
+- Created `docs/verification/phase-1.md` with the automated results. The manual section is pending.
+
+#### TDD Process (actual)
+
+1. **Case-insensitive emails** (`accounts/tests/test_email_identity.py`)
+   - **RED:** registering `Trent@Example.com` stored `Trent@example.com`. Django's default normalization lowercases only the domain. Failure: `AssertionError: Lists differ: ['Trent@example.com'] != ['trent@example.com']`.
+   - **GREEN:** added a `normalize_email()` helper (strip and lowercase) used by the manager, `User.save()`, and the registration form's `clean_email()`; overrode `get_by_natural_key()` so login lowercases the typed email; added a database `UniqueConstraint(Lower("email"))` alongside `unique=True`. The migration had not been applied anywhere, so it was regenerated to include the constraint. The test passed.
+   - **Follow-up tests** (written after GREEN, at the user's request, to cover the database level): `bulk_create` of a case-only duplicate (bypassing forms and `save()`) raises `IntegrityError`; the manager and `save()` store lowercase emails.
+2. **Login required everywhere except login and registration** (`accounts/tests/test_login_required.py`)
+   - The middleware had already been added while writing the settings, before the test existed. To show a genuine failing test, Claude **temporarily removed `LoginRequiredMiddleware`**.
+   - **RED:** 5 subtests failed with `AssertionError: 200 != 302` for `/workout/`, `/history/`, `/exercises/`, `/accounts/`, and `/accounts/delete/`. (`/accounts/password/` already redirected, because Django's password change view has its own login check. Login and registration returned 200.)
+   - **GREEN:** restored the middleware. Registration was already marked `@login_not_required`, and Django's login view is exempt by default. The test passed, and the cycle 1 test still passed.
+3. **Account deletion requires the correct password** (`accounts/tests/test_delete_account.py`)
+   - **RED:** the view only rendered the form, so a wrong password produced no error. Failure: `AssertionError: None is not true` on the password-error assertion.
+   - **GREEN:** the form's `clean_password()` checks `user.check_password()`. The view (GET and POST only) deletes only on a valid POST, then logs out, deletes the user, and redirects to login. Anonymous users are blocked by the middleware. Video cleanup stays deferred to Phase 8. The test passed, and all 5 account tests passed.
+- **REFACTOR:** no behavior refactor was needed. Ruff formatting afterward reflowed long lines, and `REQUIRED_FIELDS` and `Meta.constraints` were changed from lists to tuples to satisfy Ruff's `RUF012` rule. The tests were re-run and still passed.
+
+#### Verification Results
+
+- **Tests:** `uv run python manage.py test` ran 22 tests, OK. This includes the TDD tests and regular tests for:
+  - registration (login after signup, password validators, mismatch, invalid email);
+  - generic login errors and redirect to the Workout tab;
+  - POST-only logout (GET returns 405);
+  - password change;
+  - deletion edge cases (GET doesn't delete, anonymous POST doesn't delete, other accounts are unaffected);
+  - the 30-day session settings;
+  - the admin pages;
+  - the app shell (root redirect, active tab, vendored assets, CSRF header, no CDN).
+- **Checks:**
+  - `manage.py check`: no issues.
+  - `makemigrations --check`: no changes.
+  - `ruff check`: all checks passed. `ruff format --check`: all files formatted.
+  - `check --deploy`: 6 warnings, all expected for local HTTP use with development defaults (recorded in the verification file).
+- **Vendored files:** Bootstrap hashes match the official SRI values. The htmx file is byte-identical to the official npm package.
+- **Layout:** headless Chrome at 360 px showed no horizontal overflow on six pages, and the screenshots matched the Option A theme.
+- **Manual browser verification by the user (first pass):** found the deletion-message issue below; mobile layout reported as looking good.
+- **After the correction:** 23 tests OK; `check` no issues; `makemigrations --check` no changes; Ruff lint and format checks passed.
+- **Final manual verification by the user:** core account functionality, mobile layout, administrator access, and Git checks passed (`git status --short` did not list `db.sqlite3`, `private_media/`, `.env`, or `.venv/`). The deletion-message correction was **accepted based on the passing automated regression test and was not manually retested by the user.**
+- **Phase 1 status:** complete, approved by the user. Recorded in `docs/verification/phase-1.md` and marked in the implementation plan.
+
+#### Corrections and Changes
+
+- **Ruff reformatted the research document:** Ruff 0.17 formats Python code blocks inside Markdown, and the first `ruff format .` rewrote the sketches in `docs/research/strengthtrack-research.md`. Claude reverted that file to its committed version and excluded `*.md` from Ruff.
+- **New Ruff rules:** Ruff 0.17's defaults include import sorting and `RUF012`. Migrations were excluded as generated code, and the model code was fixed with tuples rather than silencing the rule.
+- **Deletion message carried into the next session (found by the user during manual verification):**
+  - **Cause:** login and registration use `auth_base.html`, which replaces the base layout's `body` block, and the messages area was inside that block. The login page never rendered the message, so Django kept it until the Workout tab rendered it after the next login.
+  - **Regression test first:** `test_deletion_message_shows_on_login_page_and_not_after_next_login`. RED before the fix: `Couldn't find 'Your account has been deleted.'` in the login page response.
+  - **Fix:** moved the messages markup into a shared `includes/messages.html`, used by both `base.html` and `auth_base.html`. The test passed, and the full suite passed (23 tests).
+- **Dim text color:** the stylesheet's dim text color is slightly lighter than the prototype's (`#85868d` instead of `#6f7078`), for readable contrast on small hint text.
+
+#### Next Steps
+
+- Committed and pushed Phase 1 with a clean working tree.
+- Wait for the user's instructions before beginning Phase 2.

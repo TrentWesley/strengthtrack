@@ -96,6 +96,8 @@ These apply across all phases.
 
 ## Phase 1: Project Foundation and Accounts
 
+> **Status: Complete** (approved by the user on December 3, 2026). Verification: `docs/verification/phase-1.md`.
+
 **User stories:** 1, 2, 3, 4, 5, 6, 7, 46 (shell), 47
 
 ### Objectives

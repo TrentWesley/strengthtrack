@@ -32,3 +32,6 @@ Thumbs.db
 
 # Claude local settings
 .claude/settings.local.json
+
+# Uploaded videos (private, never committed)
+private_media/

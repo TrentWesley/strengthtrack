@@ -1,0 +1,15 @@
+{% extends "auth_base.html" %}
+{% block title %}Create account{% endblock %}
+{% block auth_content %}
+<h1 class="st-auth-title">Create your account</h1>
+<p class="st-muted mb-4">Your workouts and videos stay private to you.</p>
+<form method="post" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="st-error st-form-error" role="alert">{% for e in form.non_field_errors %}{{ e }}{% endfor %}</div>{% endif %}
+  {% include "includes/field.html" with field=form.email type="email" autocomplete="email" %}
+  {% include "includes/field.html" with field=form.password1 type="password" autocomplete="new-password" help="At least 8 characters. Avoid common or all-numeric passwords." %}
+  {% include "includes/field.html" with field=form.password2 type="password" autocomplete="new-password" %}
+  <button type="submit" class="btn st-btn-primary w-100 mt-3">Create account</button>
+</form>
+<p class="st-muted text-center mt-4">Already have an account? <a class="st-link" href="{% url 'accounts:login' %}">Log in</a></p>
+{% endblock %}

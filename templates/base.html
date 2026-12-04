@@ -1,0 +1,37 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true},{"code":"...","swap":false}]}'>
+  <title>{% block title %}StrengthTrack{% endblock %} · StrengthTrack</title>
+  <link rel="stylesheet" href="{% static 'vendor/bootstrap-5.3.9/bootstrap.min.css' %}">
+  <link rel="stylesheet" href="{% static 'css/strengthtrack.css' %}">
+</head>
+<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+  {% block body %}
+  <div class="st-shell">
+    <header class="st-header">
+      {% block back %}{% endblock %}
+      <h1 class="st-title">{% block heading %}{% endblock %}</h1>
+      {% block header_actions %}
+      <a class="st-icon-btn" href="{% url 'accounts:account' %}" aria-label="Account">
+        {% include "icons/user.svg" %}
+      </a>
+      {% endblock %}
+    </header>
+    <main class="st-main">
+      {% include "includes/messages.html" %}
+      {% block content %}{% endblock %}
+    </main>
+    <nav class="st-tabs" aria-label="Main">
+      <a class="st-tab{% if tab == 'workout' %} active{% endif %}" href="{% url 'training:workout' %}"{% if tab == 'workout' %} aria-current="page"{% endif %}>{% include "icons/dumbbell.svg" %}<span>Workout</span></a>
+      <a class="st-tab{% if tab == 'history' %} active{% endif %}" href="{% url 'training:history' %}"{% if tab == 'history' %} aria-current="page"{% endif %}>{% include "icons/list.svg" %}<span>History</span></a>
+      <a class="st-tab{% if tab == 'exercises' %} active{% endif %}" href="{% url 'training:exercises' %}"{% if tab == 'exercises' %} aria-current="page"{% endif %}>{% include "icons/book.svg" %}<span>Exercises</span></a>
+    </nav>
+  </div>
+  {% endblock %}
+  <script src="{% static 'vendor/htmx-2.0.11/htmx.min.js' %}"></script>
+  <script src="{% static 'vendor/bootstrap-5.3.9/bootstrap.bundle.min.js' %}"></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+<div class="st-field">
+  <label class="st-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+  <input class="form-control st-input{% if field.errors %} is-invalid{% endif %}" type="{{ type|default:'text' }}" name="{{ field.html_name }}" id="{{ field.id_for_label }}"{% if type != "password" and field.value %} value="{{ field.value }}"{% endif %}{% if autocomplete %} autocomplete="{{ autocomplete }}"{% endif %}{% if field.field.required %} required{% endif %}{% if field.errors %} aria-describedby="{{ field.id_for_label }}-errors"{% endif %}>
+  {% if field.errors %}<div class="st-error" id="{{ field.id_for_label }}-errors">{% for e in field.errors %}{{ e }} {% endfor %}</div>{% endif %}
+  {% if help %}<p class="st-hint">{{ help }}</p>{% endif %}
+</div>

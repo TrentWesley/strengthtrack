@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Account{% endblock %}
+{% block back %}<a class="st-icon-btn" href="{% url 'training:workout' %}" aria-label="Back">{% include "icons/back.svg" %}</a>{% endblock %}
+{% block heading %}Account{% endblock %}
+{% block header_actions %}{% endblock %}
+{% block content %}
+<div class="st-card">
+  <div class="st-muted small">Signed in as</div>
+  <div class="st-card-title">{{ user.email }}</div>
+</div>
+<div class="st-card st-list">
+  <a href="{% url 'accounts:password-change' %}">Change password <span class="st-chev" aria-hidden="true">›</span></a>
+  <form method="post" action="{% url 'accounts:logout' %}">
+    {% csrf_token %}
+    <button type="submit">Log out <span class="st-chev" aria-hidden="true">›</span></button>
+  </form>
+</div>
+<div class="st-card st-list">
+  <a class="st-danger-text" href="{% url 'accounts:delete' %}">Delete account</a>
+</div>
+<p class="st-hint">Password recovery by email isn't available. If you forget your password, ask the administrator to reset it.</p>
+{% endblock %}

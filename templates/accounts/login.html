@@ -1,0 +1,16 @@
+{% extends "auth_base.html" %}
+{% block title %}Log in{% endblock %}
+{% block auth_content %}
+<h1 class="st-auth-title">Welcome back</h1>
+<p class="st-muted mb-4">Log in to continue your training.</p>
+<form method="post" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="st-error st-form-error" role="alert">{% for e in form.non_field_errors %}{{ e }}{% endfor %}</div>{% endif %}
+  {% include "includes/field.html" with field=form.username type="email" autocomplete="email" %}
+  {% include "includes/field.html" with field=form.password type="password" autocomplete="current-password" %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <button type="submit" class="btn st-btn-primary w-100 mt-3">Log in</button>
+</form>
+<p class="st-muted text-center mt-4">New to StrengthTrack? <a class="st-link" href="{% url 'accounts:register' %}">Create an account</a></p>
+<p class="st-hint text-center">Forgot your password? Ask the administrator to reset it.</p>
+{% endblock %}
