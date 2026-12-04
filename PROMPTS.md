@@ -921,3 +921,81 @@ Scaffolding was built first for each cycle, leaving out the rules under test.
 
 - Committed and pushed Phase 5 with a clean working tree.
 - Wait for the user's approval before beginning Phase 6.
+
+---
+
+### Session 13: Phase 6 Implementation
+
+**Date:** December 3, 2026
+
+**AI Tool:** Claude Code (`/implement` skill, with `/tdd`)
+
+#### Prompts Used
+
+- `/implement`: "Begin Phase 6: Previous Performance and Personal Records from the approved implementation plan. [...] Display previous performance beside each set using the most recent completed workout containing that exercise, regardless of which template was used. Match previous performance by set number. [...] Implement personal records for heaviest weight, best weight for exact rep counts 1–12, most reps, and estimated one-rep max. [...] Implement provisional PR badges based on completion order rather than set position. [...] Tied records must not trigger a new PR badge. Zero-weight sets qualify only for the most-reps record. [...] Present the proposed TDD behaviors, normal tests, and implementation approach for my approval before writing code. [...] Do not begin Phase 7."
+- Approval: "I approve all three proposed TDD behaviors, the normal tests, and the overall implementation approach, with the following clarifications: [...] Prefer wrapping previous performance text instead of truncating important weight, rep, or RPE information at 360px. Ensure estimated 1RM comparisons do not introduce intermediate rounding errors or incorrectly award PRs for mathematically equivalent results. Round only for display. Use deterministic ordering when workout timestamps are identical. Keep official records separate from provisional active-workout records. Ensure PR badges recalculate correctly after editing, unchecking, removing, or reordering sets and exercises. Preserve autosave behavior and avoid replacing inputs while the user is typing. Keep database query counts from growing unnecessarily with the number of exercises. [...] Test historical edits and deletions at the service/model level for now. Do not implement Phase 7 history editing features early."
+
+- Phase approval: "All seven Phase 6 manual verification checks passed [...] Two-account privacy was covered by automated tests rather than manually verified. Phase 6 is approved." The user asked to record the results, mark the phase complete, re-run all checks, review Git status for anything sensitive, commit with the message "Add previous performance and personal records (phase 6)", push, confirm the hash, test count, clean tree, and sync, and not to begin Phase 7 yet.
+#### Approved Decisions
+
+- **Previous performance:** for each exercise, the user's most recent finished workout (by start time; **ties broken by the later-created workout**) with at least one checked set of that exercise, from any template, never the current workout. Row *n* shows that workout's checked set *n* as `225 × 5 @8` (no `@` part without RPE) or "—"; the card header shows its date or "No previous workout". Loaded in a fixed number of queries.
+- **Official records** (computed, never stored; `Decimal`, no SQL math): heaviest weight and best weight for exact reps 1–12 (weight > 0); most reps (any weight, 0 included); estimated 1RM (weight > 0; 1 rep = the weight; 2–10 reps = weight × (1 + reps / 30); none above 10). Each keeps the date it was first reached. RPE is ignored. Comparisons are exact; rounding to 0.1 lb is for display only.
+- **Provisional badges:** start from the official records (finished workouts only) and walk the current workout's checked sets in completion order; a set earns a badge for each record it strictly beats or establishes; ties earn nothing. Official and provisional records are kept separate. Badges are recalculated on every response, so edits, unchecks, removals, and reordering are reflected.
+- **Workout page:** the previous text **wraps** rather than being cut off at 360 px; "New PR · …" appears under a row in green. Check responses update every badge of that exercise out of band; autosave responses update badges out of band without replacing any input.
+- **History sheet** (bottom sheet, loaded with htmx) and the **exercise detail page** share one partial: records with dates, "Estimated" 1RM to 0.1 lb, best weight 1–12 reps, and the last 5 workouts.
+- **Privacy:** every query is limited to the user's own sessions; another user's custom exercise is 404.
+- **Phase 7 boundary:** historical edits and deletions are tested at the service/model level only; no history editing is built now.
+- **TDD behaviors:** (1) previous performance selection and set matching; (2) official records per PRD 9.4; (3) provisional badges in check order with strict improvement.
+
+#### TDD Process (actual)
+
+1. **Previous performance picks the right workout and matches by set number** (`training/tests/test_previous_performance.py`)
+   - **Scaffolding:** `Previous` (date and rows by set number) and `previous_performance(user, session)` returning an empty result.
+   - **RED:** `AssertionError: {} != {<bench>: Previous(date=2026-01-05, rows={1: '225 × 5 @8', 2: '232.5 × 3'}), <pull-up>: Previous(date=2026-01-01, rows={1: '0 × 12'}), <squat>: Previous(date=2026-01-03, rows={1: '305 × 5'})}` at line 96.
+   - **GREEN:** `previous_performance()` annotates each of the session's exercises with a subquery for the latest qualifying workout (the user's, finished, not this session, with a checked set of that exercise; ordered by start time, then the later-created workout), then reads only those workouts' checked sets in one more query. Rows are keyed by set number and formatted by `set_text()` (`225 × 5 @8`; weight 0 shown as `0`; no `@` part without RPE). Nothing is written to the current workout. The test passed; full suite 96 tests OK.
+2. **Official records follow PRD 9.4** (`training/tests/test_records.py`)
+   - **Design note before the test:** `Decimal` division rounds 5/30 to 28 digits, so 240 × (1 + 5/30) would come out slightly above 280 and wrongly beat 280 × 1. The estimated 1RM is therefore computed as an exact fraction (`fractions.Fraction`, standard library): weight × (30 + reps) / 30. Rounding is for display only.
+   - **Scaffolding:** `Record` (value and date) and `official_records(user, exercise)` returning an empty result.
+   - **Change to the draft before presenting it:** an unclear last assertion was replaced with a direct check that Barbell Row 200 × 5 gives exactly 700/3.
+   - **RED:** `AssertionError: {} != {'Heaviest': Record(280, 2026-01-03), '1RM': Record(280, 2026-01-03), '5RM': Record(240, 2026-01-02), '12RM': Record(185, 2026-01-01), 'Most reps': Record(20, 2026-01-02), 'Est. 1RM': Record(Fraction(280, 1), 2026-01-02)}` at line 94.
+   - **GREEN:** `set_record_values(weight, reps)` lists what one checked set can claim (weight 0 → most reps only; exact reps 1–12; estimated 1RM = the weight for a single, `Fraction(weight) × (30 + reps) / 30` for 2–10 reps, none above 10; RPE never read). `apply_set()` updates a records dict and returns the labels it strictly beat or established, so ties keep the earliest date. `official_records(user, exercise)` reads the user's checked sets of finished workouts in the order they were done and applies them. Nothing is stored. The test passed; full suite 97 tests OK.
+3. **Provisional PR badges follow check order and strict improvement** (`training/tests/test_pr_badges.py`)
+   - **Scaffolding:** `pr_badges(user, session)` returning an empty result.
+   - **RED:** `AssertionError: {1: [], 2: [], 3: [], 4: []} != {1: [], 2: ['Heaviest', '5RM', 'Est. 1RM'], 3: [], 4: ['Most reps']}` at line 102 (no badges at all).
+   - **GREEN:** `pr_badges(user, session)` copies the official records per exercise (finished workouts only, the current workout excluded), then applies the session's checked sets in check order with the same `apply_set()` used for official records; a set gets the labels it strictly beat or established. Official records are never changed by it. Two queries however many exercises. The test passed; full suite 98 tests OK.
+- **REFACTOR:** `official_records()` and `pr_badges()` now share `records_by_exercise()` (one query for any number of exercises). The three TDD tests were re-run and passed.
+- Further cycle approval prompts: Cycle 1 GREEN: "Ensure that: Previous performance is selected independently for each exercise. [...] Current workout values are never automatically overwritten or populated with previous performance." Cycle 2: "I also approve using Python's built-in Fraction module for exact estimated 1RM comparisons. [...] Missing records display a dash rather than zero." Cycle 3: "Keep PR badges small and unobtrusive. Previous performance should remain easy to read at 360px without truncating important information."
+
+#### Work Completed
+
+- **Services** (`training/services.py`): `previous_performance`, `set_text`, `Previous`, `Record`, `set_record_values`, `apply_set`, `records_by_exercise`, `official_records`, `pr_badges`, `estimate_for_display`, `exercise_history`; `session_cards` now attaches each exercise's previous workout and each set's previous text and badges. No model changes; records are never stored.
+- **Workout page:** the previous column (`225 × 5 @8`, "—"), wrapping between words; "Last <date>" or "No previous workout" in each card header; a small green "New PR · …" line under rows; a history button on each card opening a bottom sheet (`training:exercise-history`, GET only, loaded with htmx).
+- **Badge updates:** the check response re-renders the row and updates the badge line of every other set of that exercise out of band; the autosave response updates the badge lines out of band and contains no inputs, so nothing being typed is replaced. Set removal, Add set, and moves re-render cards, which recompute badges.
+- **Exercise detail page:** records with dates (Heaviest, Estimated 1RM to 0.1 lb, Most reps), best weight for 1–12 reps with dates, a note on how the estimate works, and the last 5 workouts. The same partial (`training/partials/exercise_history.html`) is used by the history sheet.
+
+#### Verification Results
+
+- **Tests:** 106 tests, OK (11 new). Besides the TDD tests, regular tests in `training/tests/test_records_ui.py` cover:
+  - the workout page: header date, previous text by set (with and without RPE), "No previous workout", "New PR · 5RM, Est. 1RM", and previous values never copied into inputs;
+  - the workout page uses the same number of queries with 6 exercises as with 2;
+  - the autosave response updates badge lines out of band with no inputs; the check response updates the sibling set's badge line;
+  - the history sheet shows records and only the 5 newest workouts, newest first, and is GET only;
+  - the detail page: records with dates, "262.5 lb" and "246.7 lb" estimates (0.1 lb display), the 7RM, "—" for missing records, and "No completed workouts yet.";
+  - privacy: another user's custom exercise is 404 on the sheet and the detail page, and another user's finished workouts never appear in previous values, history, or records.
+- **Checks:** `manage.py check` no issues; `makemigrations --check` no changes; `ruff check` all checks passed; `ruff format --check` 49 files formatted.
+- **Browser (headless Chrome):** the interaction harness passed (previous column, check-order badges, badge updates during autosave without touching the focused input, recalculation on uncheck, history sheet open and close with inputs unchanged), and 360 px screenshots of the workout page and the detail page showed no horizontal overflow. A screenshot of the open history sheet was not captured. Details in `docs/verification/phase-6.md`.
+- **Manual browser verification by the user (December 4, 2026):** all seven reported checks passed: previous performance; new inputs stay empty; PR badges for improved records; badges recalculate after edits and unchecks; the history sheet opens and closes without losing data; correct official records on the detail page; 360 px with no horizontal scrolling, including the history sheet (which Claude's screenshots had not captured). Two-account privacy was not checked manually; the user accepted it based on the automated tests. No issues were found.
+- **Phase 6 status:** complete, approved by the user. Recorded in `docs/verification/phase-6.md` and marked in the implementation plan.
+
+#### Corrections and Changes
+
+- **Estimated 1RM rounding:** avoided by design with exact `Fraction` values (see cycle 2).
+- **Cycle 2 test draft:** an unclear assertion replaced before presenting.
+- **Previous column wrapping:** changed from `overflow-wrap: anywhere` to `break-word`, so numbers aren't split mid-way.
+- **Shared records query:** refactored after cycle 3 (see REFACTOR).
+- **History sheet screenshot:** not captured (still animating when the screenshot was taken); recorded as not captured.
+
+#### Next Steps
+
+- Committed and pushed Phase 6 with a clean working tree.
+- Wait for the user's approval before beginning Phase 7.

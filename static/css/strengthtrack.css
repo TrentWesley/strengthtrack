@@ -152,7 +152,8 @@ textarea.st-input.form-control { height: auto; min-height: 90px; }
 .st-row { padding: 4px 0; border-radius: 10px; }
 .st-set.done .st-row { background: var(--st-green-dim); }
 .st-setno { font-size: 14px; color: var(--st-muted); text-align: center; font-weight: 600; }
-.st-prev { font-size: 12px; color: var(--st-muted); line-height: 1.25; overflow-wrap: anywhere; }
+/* Last time's set wraps between words (never cut off); a long number breaks only if it must. */
+.st-prev { font-size: 12px; color: var(--st-muted); line-height: 1.25; overflow-wrap: break-word; }
 .st-grid .st-cell.form-control { height: 40px; padding: 0 2px; }
 .st-set.done .st-cell.form-control { background-color: transparent; border-color: transparent; }
 .st-set.done .st-cell.form-control:focus { border-color: #5a5c63; }
@@ -177,3 +178,8 @@ textarea.st-input.form-control { height: auto; min-height: 90px; }
 /* "+ Add set": a quiet text button so the logging screen stays uncluttered. */
 .st-add-set { display: block; width: 100%; margin-top: 2px; padding: 8px 0 2px; border: 0; background: transparent; color: var(--st-muted); font-size: 14px; }
 .st-add-set:hover, .st-add-set:focus-visible { color: var(--st-text); }
+/* Provisional PR badge: a small green line under the row (green = completed and PRs only). */
+.st-pr { margin: 0 0 2px 24px; font-size: 12px; font-weight: 600; color: var(--st-green); }
+.st-pr:empty { display: none; }
+.st-stat-date { font-size: 11px; color: var(--st-dim); margin-top: 2px; }
+.st-rm-grid span + b + span { font-size: 10px; }

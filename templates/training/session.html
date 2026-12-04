@@ -46,6 +46,13 @@
     </div>
   </div>
 </div>
+<div class="offcanvas offcanvas-bottom st-sheet" tabindex="-1" id="history-sheet" aria-labelledby="history-sheet-title">
+  <div class="offcanvas-header">
+    <h2 class="offcanvas-title st-card-title" id="history-sheet-title">History and records</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+  </div>
+  <div class="offcanvas-body pt-0" id="history-body"><div class="st-muted small">Loading…</div></div>
+</div>
 {# Removal confirmations are sent here by the server and shown as a small dialog. #}
 <div id="dialog-slot" hx-on::after-settle="const m = this.querySelector('.modal'); if (m) bootstrap.Modal.getOrCreateInstance(m).show()"></div>
 
@@ -114,8 +121,11 @@
   <div class="d-flex align-items-start gap-1">
     <div class="flex-grow-1 min-w-0">
       <div class="st-card-title" id="ex-{{ item.pk }}">{{ item.exercise.name }}</div>
-      <div class="st-muted small">{% if item.target_text %}{{ item.target_text }} · {% endif %}No previous workout</div>
+      <div class="st-muted small">{% if item.target_text %}{{ item.target_text }} · {% endif %}{% if item.previous %}Last {{ item.previous.date|date:"M j, Y" }}{% else %}No previous workout{% endif %}</div>
     </div>
+    <button type="button" class="st-icon-btn st-icon-sm st-hist" aria-label="History and records for {{ item.exercise.name }}"
+            data-bs-toggle="offcanvas" data-bs-target="#history-sheet"
+            hx-get="{% url 'training:exercise-history' item.exercise_id %}" hx-target="#history-body">{% include "icons/list.svg" %}</button>
     {% url 'training:session-exercise-move' session.pk item.pk as move_url %}
     <div class="st-ex-tools">
       <button type="button" class="st-icon-btn st-icon-sm" aria-label="Move {{ item.exercise.name }} up"{% if item.position == 1 %} disabled{% endif %}
@@ -156,7 +166,7 @@
 <div class="st-set{% if set.is_completed %} done{% endif %}" id="set-{{ set.pk }}">
   <div class="st-grid st-row">
     <span class="st-setno">{{ set.position }}</span>
-    <span class="st-prev">—</span>
+    <span class="st-prev">{{ set.previous|default:"—" }}</span>
     {% url 'training:set-update' session.pk set.pk as save_url %}
     <input class="form-control st-cell" name="weight" inputmode="decimal" autocomplete="off" value="{{ set.weight|plain }}" aria-label="Set {{ set.position }} weight in pounds"
            hx-post="{{ save_url }}" hx-trigger="change" hx-target="#set-{{ set.pk }}-errors" hx-sync="#session-page:queue all"
@@ -174,11 +184,23 @@
             aria-label="{% if set.is_completed %}Uncheck{% else %}Complete{% endif %} set {{ set.position }}"
             hx-post="{% url 'training:set-check' session.pk set.pk %}" hx-target="#set-{{ set.pk }}" hx-swap="outerHTML" hx-sync="#session-page:queue all">{% include "icons/check.svg" %}</button>
   </div>
+  {% partial pr_line %}
   <div class="st-error st-set-errors" id="set-{{ set.pk }}-errors" role="alert">{% for e in row_errors %}<div>{{ e }}</div>{% endfor %}</div>
 </div>
 {% endpartialdef %}
 
+{% partialdef pr_line %}
+<div class="st-pr" id="set-{{ set.pk }}-pr"{% if oob %} hx-swap-oob="true"{% endif %}>{% if set.badges %}New PR · {{ set.badges|join:", " }}{% endif %}</div>
+{% endpartialdef %}
+
+{# Check/uncheck: the row itself, plus the PR line of every other set of that exercise. #}
+{% partialdef check_response %}
+{% partial set_row %}
+{% with checked_pk=set.pk %}{% for set in item.sets.all %}{% if set.pk != checked_pk %}{% with oob=True %}{% partial pr_line %}{% endwith %}{% endif %}{% endfor %}{% endwith %}
+{% endpartialdef %}
+
 {% partialdef autosave %}
 {% for e in errors %}<div>{{ e }}</div>{% endfor %}
+{% for set in item.sets.all %}{% with oob=True %}{% partial pr_line %}{% endwith %}{% endfor %}
 <span id="save-status" class="st-save-status{% if saved %} st-saved{% else %} st-not-saved{% endif %}" hx-swap-oob="true">{% if saved %}Saved{% else %}Not saved{% endif %}</span>
 {% endpartialdef %}

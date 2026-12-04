@@ -28,19 +28,7 @@
 </div>
 <p class="st-muted">{{ exercise.description|default:"—"|linebreaksbr }}</p>
 
-<h2 class="st-h2 mt-4">Personal records</h2>
-<div class="st-stats">
-  <div class="st-stat"><div class="st-stat-label">Heaviest</div><div class="st-stat-val">—</div></div>
-  <div class="st-stat"><div class="st-stat-label">Estimated 1RM</div><div class="st-stat-val">—</div></div>
-  <div class="st-stat"><div class="st-stat-label">Most reps</div><div class="st-stat-val">—</div></div>
-</div>
-<div class="st-card">
-  <div class="st-muted small mb-1">Best weight by reps</div>
-  <div class="st-rm-grid">{% for n in rep_maxes %}<div><span>{{ n }}RM</span><b>—</b></div>{% endfor %}</div>
-</div>
-
-<h2 class="st-h2 mt-4">Last 5 workouts</h2>
-<div class="st-card st-muted">— No completed workouts yet.</div>
+<div class="mt-4">{% include "training/partials/exercise_history.html" %}</div>
 
 {% if not exercise.is_builtin and not exercise.is_archived %}
 <div class="modal fade" id="delete-dialog" tabindex="-1" aria-labelledby="delete-dialog-title" aria-hidden="true">

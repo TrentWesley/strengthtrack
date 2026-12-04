@@ -448,6 +448,8 @@ Standard DoD.
 
 ## Phase 6: Previous Performance and Personal Records
 
+> **Status: Complete** (approved by the user on December 4, 2026). Verification: `docs/verification/phase-6.md`.
+
 **User stories:** 17 (complete), 27, 29 (badge recalculation), 32, 33
 
 ### Objectives

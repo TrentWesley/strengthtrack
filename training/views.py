@@ -5,7 +5,7 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.cache import patch_vary_headers
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from . import services
 from .forms import (
@@ -71,11 +71,22 @@ def exercise_detail(request, pk):
     context = {
         "tab": "exercises",
         "exercise": exercise,
-        "rep_maxes": range(1, 13),
+        "history": services.exercise_history(request.user, exercise),
         "will_archive": not exercise.is_builtin
         and services.exercise_is_in_use(exercise),
     }
     return render(request, "training/exercise_detail.html", context)
+
+
+@require_GET
+def exercise_history(request, pk):
+    """Records and the last 5 workouts of an exercise, for the workout's sheet."""
+    exercise = get_object_or_404(services.visible_exercises(request.user), pk=pk)
+    context = {
+        "exercise": exercise,
+        "history": services.exercise_history(request.user, exercise),
+    }
+    return render(request, "training/partials/exercise_history.html", context)
 
 
 def exercise_create(request):
@@ -281,24 +292,41 @@ def set_update(request, session_pk, set_pk):
             {"errors": [str(error)], "saved": False},
             status=422,
         )
-    return render(request, "training/session.html#autosave", {"saved": True})
+    # Badges may change; they are updated out of band, and no input is replaced.
+    card = card_of(session_set)
+    return render(
+        request, "training/session.html#autosave", {"saved": True, "item": card}
+    )
 
 
 @require_POST
 def set_check(request, session_pk, set_pk):
     """Check or uncheck a set; re-render just that row."""
     session_set = active_set(request, session_pk, set_pk)
-    context = {
-        "set": session_set,
-        "session": session_set.session_exercise.session,
-        "set_count": session_set.session_exercise.sets.count(),
-    }
+    status, errors = 200, []
     try:
         services.toggle_set(session_set)
     except services.SessionError as error:
-        context["row_errors"] = [str(error)]
-        return render(request, "training/session.html#set_row", context, status=422)
-    return render(request, "training/session.html#set_row", context)
+        status, errors = 422, [str(error)]
+    card = card_of(session_set)
+    sets = list(card.sets.all())
+    context = {
+        "session": session_set.session_exercise.session,
+        "item": card,
+        "set": next(s for s in sets if s.pk == session_set.pk),
+        "set_count": len(sets),
+        "row_errors": errors,
+    }
+    return render(
+        request, "training/session.html#check_response", context, status=status
+    )
+
+
+def card_of(session_set):
+    """The set's exercise card, with previous performance and badges."""
+    item = session_set.session_exercise
+    cards = services.session_cards(item.session)
+    return next(card for card in cards if card.pk == item.pk)
 
 
 def session_exercise_picker(request, pk):
@@ -340,10 +368,11 @@ def active_item(request, session_pk, item_pk):
 
 
 def render_card(request, item, status=200, **extra):
+    cards = services.session_cards(item.session)
     context = {
         "session": item.session,
-        "item": item,
-        "last_position": item.session.items.count(),
+        "item": next(card for card in cards if card.pk == item.pk),
+        "last_position": len(cards),
     } | extra
     return render(
         request, "training/session.html#exercise_card", context, status=status

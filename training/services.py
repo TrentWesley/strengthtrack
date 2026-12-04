@@ -1,7 +1,12 @@
 """Business rules for the training app."""
 
+import datetime
+from decimal import ROUND_HALF_UP, Decimal
+from fractions import Fraction
+from typing import NamedTuple
+
 from django.db import IntegrityError, transaction
-from django.db.models import F, Prefetch, Q
+from django.db.models import F, OuterRef, Prefetch, Q, Subquery
 from django.db.models.functions import Lower
 from django.utils import timezone
 
@@ -267,13 +272,251 @@ def start_empty_session(user):
 
 
 def session_cards(session):
-    """The session's exercises in order, each with its sets, in two queries."""
+    """The session's exercises in order with their sets, for the workout page.
+
+    Each exercise gets ``previous`` (a Previous or None); each set gets
+    ``previous`` (last time's text or None) and ``badges`` (provisional PR
+    labels). A fixed number of queries however many exercises there are.
+    """
     sets = SessionSet.objects.order_by("position")
-    return (
+    cards = list(
         session.items.select_related("exercise")
         .prefetch_related(Prefetch("sets", queryset=sets))
         .order_by("position")
     )
+    previous = previous_performance(session.user_id, session)
+    badges = pr_badges(session.user_id, session)
+    for item in cards:
+        item.previous = previous.get(item.exercise_id)
+        for session_set in item.sets.all():
+            session_set.previous = (
+                item.previous.rows.get(session_set.position) if item.previous else None
+            )
+            session_set.badges = badges.get(session_set.pk, [])
+    return cards
+
+
+def estimate_for_display(value):
+    """An exact estimated 1RM rounded to 0.1 lb, for display only."""
+    exact = Decimal(value.numerator) / Decimal(value.denominator)
+    return exact.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+
+
+def exercise_history(user, exercise, limit=5):
+    """Official records and the last ``limit`` finished workouts of an exercise.
+
+    Only the user's own finished workouts with a checked set of it, newest first
+    (ties: the later-created one first), each with its checked sets as text.
+    """
+    records = official_records(user, exercise)
+    estimate = records.get("Est. 1RM")
+    sessions = list(
+        WorkoutSession.objects.filter(
+            user=user,
+            finished_at__isnull=False,
+            items__exercise=exercise,
+            items__sets__is_completed=True,
+        )
+        .distinct()
+        .order_by("-started_at", "-pk")[:limit]
+    )
+    texts = {}
+    for session_id, weight, reps, rpe in (
+        SessionSet.objects.filter(
+            is_completed=True,
+            session_exercise__exercise=exercise,
+            session_exercise__session__in=sessions,
+        )
+        .order_by("position")
+        .values_list("session_exercise__session_id", "weight", "reps", "rpe")
+    ):
+        texts.setdefault(session_id, []).append(set_text(weight, reps, rpe))
+    return {
+        "heaviest": records.get("Heaviest"),
+        "estimate": (
+            Record(estimate_for_display(estimate.value), estimate.date)
+            if estimate
+            else None
+        ),
+        "most_reps": records.get("Most reps"),
+        "rep_maxes": [(n, records.get(f"{n}RM")) for n in range(1, 13)],
+        "sessions": [
+            (timezone.localdate(s.started_at), s.name, texts.get(s.pk, []))
+            for s in sessions
+        ],
+    }
+
+
+class Previous(NamedTuple):
+    """Last time's performance of one exercise: the workout's date, and the text
+    of each checked set by set number (``{1: "225 × 5 @8"}``)."""
+
+    date: datetime.date
+    rows: dict
+
+
+def set_text(weight, reps, rpe):
+    """A set as ``225 × 5 @8``; the ``@`` part only when RPE was recorded."""
+    text = f"{plain_number(weight)} × {reps}"
+    return f"{text} @{plain_number(rpe)}" if rpe is not None else text
+
+
+def previous_performance(user, session):
+    """{exercise_id: Previous} for the exercises of ``session`` (PRD 9.3).
+
+    For each exercise separately: the user's most recent finished workout (by
+    start time, ties broken by the later-created one), other than ``session``,
+    with at least one checked set of it. Only that workout's checked sets are
+    used. Two queries however many exercises the session has.
+    """
+    latest = (
+        WorkoutSession.objects.filter(
+            user=user,
+            finished_at__isnull=False,
+            items__exercise=OuterRef("exercise"),
+            items__sets__is_completed=True,
+        )
+        .exclude(pk=session.pk)
+        .order_by("-started_at", "-pk")
+        .values("pk")[:1]
+    )
+    pairs = [
+        (exercise_id, previous_id)
+        for exercise_id, previous_id in session.items.annotate(
+            previous_id=Subquery(latest)
+        ).values_list("exercise_id", "previous_id")
+        if previous_id
+    ]
+    if not pairs:
+        return {}
+    match = Q()
+    for exercise_id, previous_id in pairs:
+        match |= Q(
+            session_exercise__exercise_id=exercise_id,
+            session_exercise__session_id=previous_id,
+        )
+    rows = SessionSet.objects.filter(match, is_completed=True).values_list(
+        "session_exercise__exercise_id",
+        "session_exercise__session__started_at",
+        "position",
+        "weight",
+        "reps",
+        "rpe",
+    )
+    result = {}
+    for exercise_id, started_at, position, weight, reps, rpe in rows:
+        previous = result.setdefault(
+            exercise_id, Previous(timezone.localdate(started_at), {})
+        )
+        previous.rows[position] = set_text(weight, reps, rpe)
+    return result
+
+
+class Record(NamedTuple):
+    """A personal record: its value and the date it was first reached."""
+
+    value: object
+    date: datetime.date
+
+
+def set_record_values(weight, reps):
+    """The record values one checked set can claim (PRD 9.4), by label.
+
+    Weight 0 counts only for most reps. Exact-rep records cover 1–12 reps. The
+    estimated 1RM is the weight for a single, Epley for 2–10 reps (none above
+    10), kept as an exact Fraction so equal results compare equal; round only
+    for display. RPE is never considered.
+    """
+    values = {}
+    if weight > 0:
+        values["Heaviest"] = weight
+        if reps <= 12:
+            values[f"{reps}RM"] = weight
+        if reps == 1:
+            values["Est. 1RM"] = Fraction(weight)
+        elif reps <= 10:
+            values["Est. 1RM"] = Fraction(weight) * (30 + reps) / 30
+    values["Most reps"] = reps
+    return values
+
+
+def apply_set(records, weight, reps, date):
+    """Update ``records`` with one set; return the labels it strictly beat or set.
+
+    Ties change nothing, so a record keeps the date it was first reached.
+    """
+    improved = []
+    for label, value in set_record_values(weight, reps).items():
+        current = records.get(label)
+        if current is None or value > current.value:
+            records[label] = Record(value, date)
+            improved.append(label)
+    return improved
+
+
+def records_by_exercise(user, exercise_ids, exclude_session=None):
+    """{exercise_id: {label: Record}} from the user's checked sets in finished
+    workouts (PRD 9.4), in one query.
+
+    Computed on every call, never stored, so edits and deletions show at once.
+    Sets are read in the order they were done, so ties keep the earliest date.
+    """
+    rows = SessionSet.objects.filter(
+        is_completed=True,
+        session_exercise__exercise_id__in=exercise_ids,
+        session_exercise__session__user=user,
+        session_exercise__session__finished_at__isnull=False,
+    )
+    if exclude_session is not None:
+        rows = rows.exclude(session_exercise__session=exclude_session)
+    rows = rows.order_by(
+        "session_exercise__session__started_at",
+        "session_exercise__session_id",
+        "completed_order",
+    ).values_list(
+        "session_exercise__exercise_id",
+        "weight",
+        "reps",
+        "session_exercise__session__started_at",
+    )
+    result = {}
+    for exercise_id, weight, reps, started_at in rows:
+        records = result.setdefault(exercise_id, {})
+        apply_set(records, weight, reps, timezone.localdate(started_at))
+    return result
+
+
+def official_records(user, exercise):
+    """{label: Record} for one exercise (PRD 9.4)."""
+    return records_by_exercise(user, [exercise.pk]).get(exercise.pk, {})
+
+
+def pr_badges(user, session):
+    """{set_pk: [record labels]} for the session's provisional PRs (PRD 9.5).
+
+    Per exercise: start from a copy of the official records (finished workouts
+    only), then apply this session's checked sets in check order; a set gets the
+    labels it strictly beats or establishes. Official records are not changed.
+    Two queries however many exercises the session has.
+    """
+    official = records_by_exercise(
+        user, session.items.values("exercise_id"), exclude_session=session
+    )
+    badges = {}
+    today = timezone.localdate(session.started_at)
+    checked = (
+        SessionSet.objects.filter(session_exercise__session=session, is_completed=True)
+        .order_by("completed_order")
+        .values_list("pk", "session_exercise__exercise_id", "weight", "reps")
+    )
+    running = {}
+    for pk, exercise_id, weight, reps in checked:
+        if exercise_id not in running:
+            running[exercise_id] = dict(official.get(exercise_id, {}))
+        improved = apply_set(running[exercise_id], weight, reps, today)
+        if improved:
+            badges[pk] = improved
+    return badges
 
 
 def save_set_field(session_set, field, value):

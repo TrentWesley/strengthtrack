@@ -1,0 +1,26 @@
+{% load training_extras %}
+{# Records and the last 5 workouts of one exercise: the detail page and the workout's history sheet. #}
+<h2 class="st-h2">Personal records</h2>
+<div class="st-stats">
+  <div class="st-stat"><div class="st-stat-label">Heaviest</div>
+    {% if history.heaviest %}<div class="st-stat-val">{{ history.heaviest.value|plain }} lb</div><div class="st-stat-date">{{ history.heaviest.date|date:"M j, Y" }}</div>{% else %}<div class="st-stat-val">—</div>{% endif %}</div>
+  <div class="st-stat"><div class="st-stat-label">Estimated 1RM</div>
+    {% if history.estimate %}<div class="st-stat-val">{{ history.estimate.value }} lb</div><div class="st-stat-date">{{ history.estimate.date|date:"M j, Y" }}</div>{% else %}<div class="st-stat-val">—</div>{% endif %}</div>
+  <div class="st-stat"><div class="st-stat-label">Most reps</div>
+    {% if history.most_reps %}<div class="st-stat-val">{{ history.most_reps.value }}</div><div class="st-stat-date">{{ history.most_reps.date|date:"M j, Y" }}</div>{% else %}<div class="st-stat-val">—</div>{% endif %}</div>
+</div>
+<div class="st-card">
+  <div class="st-muted small mb-1">Best weight by reps</div>
+  <div class="st-rm-grid">{% for n, record in history.rep_maxes %}<div><span>{{ n }}RM</span>{% if record %}<b>{{ record.value|plain }}</b><span>{{ record.date|date:"n/j/y" }}</span>{% else %}<b>—</b>{% endif %}</div>{% endfor %}</div>
+</div>
+<p class="st-hint mb-3">Estimated 1RM uses the Epley formula for 2–10 reps (a single counts as is). Only checked sets of finished workouts count.</p>
+
+<h2 class="st-h2">Last 5 workouts</h2>
+{% for date, name, sets in history.sessions %}
+<div class="st-card">
+  <div class="d-flex justify-content-between gap-2"><span class="st-card-title">{{ name }}</span><span class="st-muted small text-nowrap">{{ date|date:"M j, Y" }}</span></div>
+  <div class="st-sets-inline">{% for text in sets %}<span>{{ text }}</span>{% endfor %}</div>
+</div>
+{% empty %}
+<div class="st-card st-muted">— No completed workouts yet.</div>
+{% endfor %}
