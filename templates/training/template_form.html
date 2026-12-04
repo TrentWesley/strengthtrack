@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}{% if template %}Edit template{% else %}New template{% endif %}{% endblock %}
+{% block back %}<a class="st-icon-btn" href="{% url 'training:workout' %}" aria-label="Back">{% include "icons/back.svg" %}</a>{% endblock %}
+{% block heading %}{% if template %}Edit template{% else %}New template{% endif %}{% endblock %}
+{% block content %}
+<form id="template-form" method="post" action="{{ editor_url }}" novalidate>
+  {% csrf_token %}
+  {% include "includes/form_field.html" with field=name_form.name %}
+  <p class="st-hint mt-0 mb-3">For a single rep or RPE target, enter the same number in both boxes. RPE is optional.</p>
+
+  {% partialdef rows inline %}
+  <div id="template-rows">
+    {{ formset.management_form }}
+    {% if formset.non_form_errors %}<div class="st-error st-form-error" role="alert">{% for e in formset.non_form_errors %}{{ e }} {% endfor %}</div>{% endif %}
+    {% for form in formset %}
+    <div class="st-card">
+      {{ form.exercise.as_hidden }}
+      <div class="d-flex align-items-center gap-1">
+        <div class="st-card-title flex-grow-1 min-w-0{% if form.exercise_obj.is_archived %} st-archived{% endif %}">{{ form.exercise_obj.name }}{% if form.exercise_obj.is_archived %} (archived){% endif %}</div>
+        <button type="button" class="st-icon-btn st-icon-sm" aria-label="Move up" hx-post="{{ editor_url }}" hx-vals='{"action": "up:{{ forloop.counter0 }}"}' hx-target="#template-rows" hx-swap="outerHTML"{% if forloop.first %} disabled{% endif %}>{% include "icons/up.svg" %}</button>
+        <button type="button" class="st-icon-btn st-icon-sm" aria-label="Move down" hx-post="{{ editor_url }}" hx-vals='{"action": "down:{{ forloop.counter0 }}"}' hx-target="#template-rows" hx-swap="outerHTML"{% if forloop.last %} disabled{% endif %}>{% include "icons/down.svg" %}</button>
+        <button type="button" class="st-icon-btn st-icon-sm st-danger-text" aria-label="Remove {{ form.exercise_obj.name }}" hx-post="{{ editor_url }}" hx-vals='{"action": "remove:{{ forloop.counter0 }}"}' hx-target="#template-rows" hx-swap="outerHTML">{% include "icons/x.svg" %}</button>
+      </div>
+      {% if form.exercise_obj.is_archived %}<div class="st-warn">Archived: remove it or restore it in Exercises.</div>{% endif %}
+      <div class="st-tpl-grid mt-2">
+        <label>Sets {{ form.set_count }}</label>
+        <span class="st-tpl-label">Reps <span class="st-range"><label class="visually-hidden" for="{{ form.rep_min.id_for_label }}">Reps from</label>{{ form.rep_min }}<span aria-hidden="true">–</span><label class="visually-hidden" for="{{ form.rep_max.id_for_label }}">Reps to</label>{{ form.rep_max }}</span></span>
+        <span class="st-tpl-label">RPE <span class="st-range"><label class="visually-hidden" for="{{ form.rpe_min.id_for_label }}">RPE from</label>{{ form.rpe_min }}<span aria-hidden="true">–</span><label class="visually-hidden" for="{{ form.rpe_max.id_for_label }}">RPE to</label>{{ form.rpe_max }}</span></span>
+      </div>
+      {% if form.errors %}<div class="st-error">{% for e in form.non_field_errors %}<div>{{ e }}</div>{% endfor %}{% for field in form %}{% for e in field.errors %}<div>{{ e }}</div>{% endfor %}{% endfor %}</div>{% endif %}
+    </div>
+    {% empty %}
+    <div class="st-card st-muted">No exercises yet. Add your first one below.</div>
+    {% endfor %}
+  </div>
+  {% endpartialdef %}
+
+  <button type="button" class="btn st-btn-ghost w-100 mb-3" data-bs-toggle="offcanvas" data-bs-target="#exercise-picker">+ Add exercise</button>
+  <div class="d-flex gap-2">
+    <a class="btn st-btn-ghost flex-grow-1" href="{% url 'training:workout' %}">Cancel</a>
+    <button type="submit" class="btn st-btn-primary flex-grow-1">Save template</button>
+  </div>
+</form>
+
+<div class="offcanvas offcanvas-bottom st-sheet" tabindex="-1" id="exercise-picker" aria-labelledby="exercise-picker-title">
+  <div class="offcanvas-header">
+    <h2 class="offcanvas-title st-card-title" id="exercise-picker-title">Add exercise</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+  </div>
+  <div class="offcanvas-body pt-0">
+    <label class="visually-hidden" for="picker-q">Search exercises</label>
+    <input class="form-control st-input mb-2" type="search" id="picker-q" name="q" placeholder="Search exercises" autocomplete="off" maxlength="100">
+    <div id="picker-results" hx-get="{{ editor_url }}" hx-vals='{"picker": "1"}' hx-include="#picker-q, #template-rows"
+         hx-trigger="show.bs.offcanvas from:#exercise-picker, input changed delay:300ms from:#picker-q, search from:#picker-q">
+      <div class="st-muted small">Loading…</div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% partialdef picker %}
+{% for exercise in results %}
+{% if exercise.pk in added %}
+<div class="st-pick st-pick-added"><span class="flex-grow-1 min-w-0">{{ exercise.name }}</span><span class="st-tag">Added</span></div>
+{% else %}
+<button type="button" class="st-pick" data-bs-dismiss="offcanvas"
+        hx-post="{{ editor_url }}" hx-include="#template-form" hx-vals='{"action": "add:{{ exercise.pk }}"}' hx-target="#template-rows" hx-swap="outerHTML">
+  <span class="flex-grow-1 min-w-0">{{ exercise.name }}<span class="d-block st-muted small">{{ exercise.get_muscle_group_display }} · {{ exercise.get_equipment_display }}</span></span>
+  <span class="st-chev" aria-hidden="true">+</span>
+</button>
+{% endif %}
+{% empty %}
+<div class="st-empty py-4">No exercises match.</div>
+{% endfor %}
+{% endpartialdef %}

@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django import forms
 from django.db.models import Q
 
@@ -79,3 +81,119 @@ class LibraryFilterForm(forms.Form):
             "sort": data.get("sort") or "az",
             "archived": data.get("archived", False),
         }
+
+
+class TemplateNameForm(forms.Form):
+    name = forms.CharField(
+        label="Template name",
+        max_length=100,
+        widget=forms.TextInput(
+            attrs={"class": "form-control st-input", "placeholder": "e.g. Push Day"}
+        ),
+    )
+
+
+def _cell(inputmode):
+    # Text inputs with a numeric keyboard; never type="number" (CLAUDE.md).
+    return forms.TextInput(
+        attrs={
+            "class": "form-control st-cell",
+            "inputmode": inputmode,
+            "autocomplete": "off",
+        }
+    )
+
+
+SETS_ERROR = "Sets must be 1 to 20."
+REPS_ERROR = "Reps must be a whole number from 1 to 100."
+RPE_ERROR = "RPE must be 1–10 in 0.5 steps."
+LOW_HIGH_ERROR = "The low end can’t exceed the high end."
+
+
+def _int_field(label, low, high, message):
+    keys = ("required", "invalid", "min_value", "max_value")
+    return forms.IntegerField(
+        label=label,
+        min_value=low,
+        max_value=high,
+        error_messages=dict.fromkeys(keys, message),
+        widget=_cell("numeric"),
+    )
+
+
+def _rpe_field(label):
+    keys = ("invalid", "min_value", "max_value", "max_digits", "max_decimal_places")
+    return forms.DecimalField(
+        label=label,
+        required=False,
+        min_value=1,
+        max_value=10,
+        max_digits=3,
+        decimal_places=1,
+        error_messages=dict.fromkeys(keys, RPE_ERROR),
+        widget=_cell("decimal"),
+    )
+
+
+class TemplateRowForm(forms.Form):
+    """One exercise row in the template editor (PRD 9.1)."""
+
+    exercise = forms.ModelChoiceField(
+        queryset=Exercise.objects.none(), widget=forms.HiddenInput
+    )
+    set_count = _int_field("Sets", 1, 20, SETS_ERROR)
+    rep_min = _int_field("Reps from", 1, 100, REPS_ERROR)
+    rep_max = _int_field("Reps to", 1, 100, REPS_ERROR)
+    rpe_min = _rpe_field("RPE from")
+    rpe_max = _rpe_field("RPE to")
+
+    def __init__(self, *args, exercises, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["exercise"].queryset = exercises
+
+    def clean_rpe_min(self):
+        return self._clean_rpe_step("rpe_min")
+
+    def clean_rpe_max(self):
+        return self._clean_rpe_step("rpe_max")
+
+    def _clean_rpe_step(self, name):
+        value = self.cleaned_data[name]
+        if value is not None and value % Decimal("0.5"):
+            raise forms.ValidationError(RPE_ERROR)
+        return value
+
+    def clean(self):
+        data = super().clean()
+        rep_min, rep_max = data.get("rep_min"), data.get("rep_max")
+        if rep_min and rep_max and rep_min > rep_max:
+            self.add_error("rep_max", LOW_HIGH_ERROR)
+        # Only judge the RPE pair when both boxes passed their own checks.
+        if "rpe_min" in data and "rpe_max" in data:
+            rpe_min, rpe_max = data["rpe_min"], data["rpe_max"]
+            if (rpe_min is None) != (rpe_max is None):
+                self.add_error("rpe_max", "Fill both RPE boxes or neither.")
+            elif rpe_min is not None and rpe_min > rpe_max:
+                self.add_error("rpe_max", LOW_HIGH_ERROR)
+        return data
+
+
+class BaseTemplateRowFormSet(forms.BaseFormSet):
+    def clean(self):
+        if not self.forms:
+            raise forms.ValidationError("Add at least one exercise.")
+        seen = set()
+        for form in self.forms:
+            exercise = getattr(form, "cleaned_data", {}).get("exercise")
+            if exercise is None:
+                continue
+            if exercise.pk in seen:
+                raise forms.ValidationError(
+                    f"{exercise.name} is already in this template."
+                )
+            seen.add(exercise.pk)
+
+
+TemplateRowFormSet = forms.formset_factory(
+    TemplateRowForm, formset=BaseTemplateRowFormSet, extra=0
+)

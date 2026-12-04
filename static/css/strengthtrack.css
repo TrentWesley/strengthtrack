@@ -112,3 +112,24 @@ textarea.st-input.form-control { height: auto; min-height: 90px; }
 .st-menu { --bs-dropdown-bg: #222327; --bs-dropdown-border-color: var(--st-line2); --bs-dropdown-link-color: var(--st-text); --bs-dropdown-link-hover-bg: #2b2c31; --bs-dropdown-link-hover-color: var(--st-text); --bs-dropdown-link-active-bg: #2b2c31; border-radius: 12px; padding: 6px; min-width: 190px; }
 .st-menu .dropdown-item { border-radius: 8px; padding: 10px 12px; font-size: 15px; }
 .st-dialog { background: var(--st-card); border: 1px solid var(--st-line2); border-radius: 14px; }
+
+/* ---------- workout templates ---------- */
+.st-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.st-btn-sm { padding: 7px 12px; font-size: 14px; }
+.st-btn-secondary { background: var(--st-field); color: var(--st-text); border: 1px solid var(--st-line2); border-radius: 10px; padding: 11px 16px; font-weight: 600; }
+.st-btn-secondary:hover { background: #2b2c31; color: var(--st-text); }
+.st-btn-secondary:disabled { background: var(--st-field); color: var(--st-dim); border-color: var(--st-line); }
+.st-ex-list { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; color: var(--st-muted); font-size: 14px; }
+.st-archived { text-decoration: line-through; color: var(--st-dim); }
+.st-warn { margin-top: 8px; color: var(--st-muted); font-size: 13px; }
+.st-icon-sm { width: 36px; height: 36px; border: 0; background: transparent; }
+.st-icon-sm:disabled { opacity: .3; }
+.st-tpl-grid { display: grid; grid-template-columns: 58px 1fr 1fr; gap: 8px; align-items: end; }
+.st-tpl-grid label, .st-tpl-label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12px; color: var(--st-muted); }
+.st-range { display: flex; align-items: center; gap: 4px; color: var(--st-dim); }
+.st-cell.form-control { min-width: 0; height: 42px; padding: 6px 4px; border-radius: 8px; background-color: var(--st-field); border-color: var(--st-line2); color: var(--st-text); font-size: 16px; text-align: center; }
+.st-cell.form-control:focus { background-color: var(--st-field); color: var(--st-text); border-color: #5a5c63; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.10); }
+.st-cell[aria-invalid="true"] { border-color: var(--st-red); }
+.st-sheet.offcanvas-bottom { height: 80dvh; max-width: 640px; margin: 0 auto; background: var(--st-bg2); border-top: 1px solid var(--st-line2); border-radius: 16px 16px 0 0; }
+.st-pick { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 10px 4px; background: none; border: 0; border-top: 1px solid var(--st-line); color: var(--st-text); font-size: 16px; text-align: left; }
+.st-pick-added { color: var(--st-dim); }

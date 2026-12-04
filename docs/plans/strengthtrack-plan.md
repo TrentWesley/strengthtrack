@@ -233,6 +233,8 @@ Standard DoD. The built-in exercise list is reviewed by the user.
 
 ## Phase 3: Workout Templates (many-to-many through TemplateExercise)
 
+> **Status: Complete** (approved by the user on December 3, 2026). Verification: `docs/verification/phase-3.md`.
+
 **User stories:** 18, 19, 20, 21, 22 (marking archived exercises; blocking the start comes in Phase 4)
 
 ### Objectives

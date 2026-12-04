@@ -642,3 +642,90 @@ Scaffolding (model, data migration, form, views, templates) was built first, del
 
 - Committed and pushed Phase 2 with a clean working tree.
 - Wait for the user's instructions before beginning Phase 3.
+
+---
+
+### Session 10: Phase 3 Implementation
+
+**Date:** December 3, 2026
+
+**AI Tool:** Claude Code (`/implement` skill, with `/tdd`)
+
+#### Prompts Used
+
+- `/implement`: "Begin Phase 3: Workout Templates from the approved implementation plan [...] Keep workout creation and editing simple, intuitive, and mobile-friendly. [...] Implement the approved many-to-many relationship between workout templates and exercises using the intermediate model. Implement the referenced-exercise archiving behavior for exercises used by workout templates. Defer workout session references until Phase 4. [...] Wait for my manual verification and approval before marking Phase 3 complete, committing, or pushing. Do not begin Phase 4."
+- Approval of the behaviors and editor approach: "I approve all three proposed TDD behaviors, the editor approach, and the normal tests as presented. The single-form editor with an explicit Save button fits my goal of keeping StrengthTrack simple and intuitive." The user asked that add/remove/reorder keep typed values without saving, that Cancel never modify a template, that templates with archived exercises stay editable and marked, that archived exercises can't be newly added, that saves be atomic, and that account deletion keep working with templates.
+- Cycle approvals:
+  - Cycle 1: "Ensure the validation rules are enforced on the server and through database constraints wherever applicable. Also verify that submitting an invalid edit to an existing template preserves its previously saved name, exercises, and target values."
+  - Cycle 2: "Ensure ownership restrictions are enforced on the server for all template operations [...] Ensure crafted requests cannot add another user's custom exercise or a newly selected archived exercise. [...] Accurately document which validation rules are enforced by database constraints and which are enforced by server-side form validation."
+  - Cycle 3: "Ensure archiving preserves the existing template, exercise reference, exercise position, and all saved target values. Ensure archived exercises can still be restored [...] and that restoring an exercise removes its archived warning from existing templates."
+- Phase approval: "I have completed the Phase 3 manual browser verification, and all five checks passed. Everything worked as expected. [...] Commit Phase 3 with the message 'Add workout templates and exercise archiving (phase 3)' and push to GitHub. [...] Do not begin Phase 4 until I approve it."
+
+#### Work Completed
+
+- **Models:** `WorkoutTemplate` (user, name) with a many-to-many `exercises` field **through `TemplateExercise`** (position, set count, rep min/max, optional RPE min/max). The intermediary's exercise foreign key uses **RESTRICT**. Migrations `0004_workout_templates` and `0005_template_constraints`.
+- **Single-form template editor** (`/templates/new/`, `/templates/<id>/edit/`):
+  - name plus exercise rows with sets, reps (low–high), and RPE (low–high) as 16 px text inputs with numeric keyboards;
+  - up, down, and remove buttons and the picker's add are htmx POSTs with an `action`; the server re-renders the rows from the posted values (Django template partials) **without saving**, so typed values are kept and leaving the page changes nothing;
+  - **Save template** validates everything and saves in one transaction (`save_template`), renumbering positions 1, 2, 3, …;
+  - an "Add exercise" bottom sheet (Bootstrap offcanvas) with live search; it lists built-ins plus the user's active custom exercises and marks rows already added as "Added".
+- **Workout tab:** template cards sorted by name with exercise and set counts and exercise names, archived exercises struck through with "Remove or replace archived exercises before starting.", a ⋯ menu with Edit and Delete (confirmation dialog, POST only), "+ New template", and an empty state. Start buttons are shown disabled until Phase 4. The cards load in a fixed number of queries (prefetch).
+- **Delete-or-archive:** a custom exercise used by a template is archived instead of deleted; the confirmation dialog says so in advance, and the success message explains it. Unused exercises are still deleted permanently.
+- **Display polish after the visual check:** saved RPE values show as typed ("8", not "8.0"), and the RPE column label was shortened to "RPE" with "RPE is optional." added to the hint, so the column labels line up at 360 px.
+
+#### TDD Process (actual)
+
+Scaffolding (models, editor, picker, Workout tab) was built first, leaving out the three rules under test: no target validation, unscoped template and exercise lookups, and a delete that ignored references.
+
+1. **Template targets follow PRD 9.1** (`training/tests/test_template_validation.py`)
+   - **Mechanical fixes to the test before approval:** each invalid case first clears templates saved by an earlier case (otherwise the failures cascaded and the final `get()` raised an error), and the expected messages use a typographic apostrophe ("can’t") so HTML escaping doesn't break the match.
+   - **RED:** 19 failures. All 12 invalid saves were stored (`AssertionError: True is not false`), and none of the 7 database rules existed (`IntegrityError not raised`). The valid save already passed.
+   - **GREEN:** row-form validation with the PRD messages (sets 1–20; reps 1–100 with low ≤ high; RPE 1–10 in 0.5 steps, both or neither, low ≤ high) and a formset check (at least one exercise, no duplicates); five database constraints. The first run still accepted a lone RPE value in the database, because SQL treats a comparison with NULL as passing. The constraint was changed to require both values explicitly, and the unapplied migration was regenerated. The test passed.
+   - **Follow-up test** (at the user's request): an invalid edit (renamed, reordered, one bad row) leaves the saved template unchanged and re-renders what was typed.
+2. **Templates private; only visible, active exercises can be newly added** (`training/tests/test_template_ownership.py`)
+   - **Mechanical fix to the test before approval:** the scaffolding's delete removed Alice's template, so `refresh_from_db()` raised an error; an "Alice's template still exists" assertion was added before it.
+   - **RED:** 7 failures. `200 != 404` or `302 != 404` for the edit page, picker, Save, add and remove actions, and delete of Alice's template, plus `False is not true` because Bob's delete had removed it.
+   - **GREEN:** `own_templates(user)` scopes every template lookup; `picker_exercises(user)` (built-ins plus own, active only) is used by the picker and the add action; `template_row_exercises(user, template)` allows a saved row to also keep an exercise already in that template, so an exercise archived later doesn't lock it; editor actions drop posted rows with exercises that aren't allowed. The test passed.
+3. **A custom exercise used in a template is archived, not deleted** (`training/tests/test_exercise_delete.py`)
+   - **RED:** `Couldn't find 'used in a template, so it will be archived'`; the dialog still offered a plain delete. (Confirming would also have failed, because RESTRICT blocks deleting a used exercise.)
+   - **GREEN:** `exercise_is_in_use()` checks `exercise.templates` (Phase 4 adds workouts); `delete_or_archive_exercise()` archives used exercises and deletes unused ones, returning which it did; the detail page's dialog and the success message match. The test passed.
+- **REFACTOR:** none needed for behavior. Ruff re-sorted imports and reformatted lines; the tests were re-run and passed.
+
+#### Validation: form vs. database
+
+| Rule | Server-side form validation | Database constraint |
+|---|---|---|
+| Sets 1–20 | Yes | Yes |
+| Reps 1–100, low ≤ high | Yes | Yes |
+| RPE both boxes or neither, 1–10, low ≤ high | Yes | Yes |
+| RPE in 0.5 steps | Yes | No |
+| At least one exercise | Yes | No (spans several rows) |
+| No exercise twice in a template | Yes | Yes |
+| Unique positions | Set by Save | Yes |
+| Template name required, ≤ 100 characters | Yes | Length only |
+| Own templates; visible exercises; archived only if already in the template | Yes (scoped lookups) | No |
+
+#### Verification Results
+
+- **Tests:** 64 tests, OK. Besides the TDD tests, regular tests cover:
+  - editor actions (add keeps typed values and saves nothing, a duplicate add is ignored, up/down/remove keep values and order, the first and last move buttons are disabled, actions on an existing template change nothing until Save);
+  - saving a new order with renumbered positions, and the edit form showing saved values;
+  - the many-to-many relationship in both directions, deleting a template removing only its rows, and POST-only delete;
+  - the Workout tab (name order, counts, names, confirmation dialog, empty state, a fixed query count);
+  - picker search and "Added" marks;
+  - archiving keeps the template row unchanged and restoring clears the warning; the editor marks archived exercises;
+  - account deletion works when templates use custom exercises (RESTRICT does not block the cascade).
+- **Checks:** `manage.py check` no issues; `makemigrations --check` no changes; `ruff check` all checks passed; `ruff format --check` all files formatted.
+- **Layout and htmx:** 360 px headless Chrome screenshots with no horizontal overflow, and the picker harness described in `docs/verification/phase-3.md`.
+- **Manual browser verification by the user:** all five checks passed (creating a template with the picker and editor actions; inline validation errors and Cancel; edit and delete with confirmation; archive and restore of a custom exercise used in a template; phone / 360 px layout). No issues were found.
+- **Phase 3 status:** complete, approved by the user. Recorded in `docs/verification/phase-3.md` and marked in the implementation plan.
+
+#### Corrections and Changes
+
+- **Database RPE check allowed a lone value:** found by the cycle 1 test during GREEN; fixed by requiring both values explicitly (see above).
+- **Display polish:** RPE shown as typed, and the shortened RPE label (see Work Completed).
+
+#### Next Steps
+
+- Committed and pushed Phase 3 with a clean working tree.
+- Wait for the user's approval before beginning Phase 4.

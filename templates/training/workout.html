@@ -2,5 +2,49 @@
 {% block title %}Workout{% endblock %}
 {% block heading %}Workout{% endblock %}
 {% block content %}
-<div class="st-empty">Your templates and workouts will appear here.</div>
+<div class="st-section-head">
+  <h2 class="st-h2 mb-0">Templates</h2>
+  <a class="btn st-btn-ghost st-btn-sm" href="{% url 'training:template-create' %}">+ New template</a>
+</div>
+{% for template in templates %}
+{% with items=template.items.all %}
+<div class="st-card">
+  <div class="d-flex align-items-start gap-2">
+    <div class="flex-grow-1 min-w-0">
+      <div class="st-card-title">{{ template.name }}</div>
+      <div class="st-muted small">{{ items|length }} exercise{{ items|length|pluralize }} · {{ template.planned_sets }} set{{ template.planned_sets|pluralize }}</div>
+    </div>
+    <div class="dropdown">
+      <button class="st-icon-btn border-0 bg-transparent" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Options for {{ template.name }}">{% include "icons/more.svg" %}</button>
+      <ul class="dropdown-menu dropdown-menu-end st-menu">
+        <li><a class="dropdown-item" href="{% url 'training:template-edit' template.pk %}">Edit template</a></li>
+        <li><button type="button" class="dropdown-item st-danger-text" data-bs-toggle="modal" data-bs-target="#delete-template-{{ template.pk }}">Delete template</button></li>
+      </ul>
+    </div>
+  </div>
+  <div class="st-ex-list">{% for item in items %}<span{% if item.exercise.is_archived %} class="st-archived"{% endif %}>{{ item.exercise.name }}{% if item.exercise.is_archived %} (archived){% endif %}</span>{% endfor %}</div>
+  {% if template.has_archived %}<div class="st-warn">Remove or replace archived exercises before starting.</div>{% endif %}
+  {# Starting a workout is wired in Phase 4. #}
+  <button type="button" class="btn st-btn-secondary w-100 mt-3" disabled>Start workout</button>
+</div>
+
+<div class="modal fade" id="delete-template-{{ template.pk }}" tabindex="-1" aria-labelledby="delete-template-{{ template.pk }}-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content st-dialog">
+      <div class="modal-body">
+        <h2 class="st-card-title mb-2" id="delete-template-{{ template.pk }}-title">Delete “{{ template.name }}”?</h2>
+        <p class="st-muted mb-3">The template is removed. Past workouts are not affected.</p>
+        <form method="post" action="{% url 'training:template-delete' template.pk %}" class="d-flex gap-2">
+          {% csrf_token %}
+          <button type="button" class="btn st-btn-ghost flex-grow-1" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn st-btn-danger flex-grow-1">Delete</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endwith %}
+{% empty %}
+<div class="st-empty">No templates yet.<br>Create one to plan your training.</div>
+{% endfor %}
 {% endblock %}
