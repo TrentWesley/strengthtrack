@@ -1233,3 +1233,36 @@ Scaffolding was built first for each cycle, leaving out the rules under test.
 - Phase 9 approved; marked complete in the plan; committed and pushed as `6a054f8` ("Add integration tests, demo data, README, and template ordering (phase 9)").
 - **Fresh GitHub clone (actual):** cloned `6a054f8` into a new temporary folder and followed the README: `uv sync`, `migrate` (through `0010`), `seed_demo` (twice; the second left the account unchanged), `runserver`, demo login with Push, Pull, Legs; 144 tests OK, `check`, `makemigrations --check`, and Ruff clean. Recorded in `docs/verification/phase-9.md` (commit `ebab389`); the clone was deleted.
 - `REFLECTION.md` is left for the user.
+
+### Session 17: Final Submission Audit and Documentation Corrections
+
+**Date:** December 4, 2026
+
+**AI Tool:** Claude Code
+
+#### Prompts Used
+
+- Audit: "Perform a final read-only submission audit of StrengthTrack. Do not modify any files, add features, commit, or push anything. Verify the following: 1. All required project artifacts exist and are tracked by Git. 2. README.md identifies the location of every required artifact, including REFLECTION.md. 3. The example environment configuration requirement is satisfied. 4. PROMPTS.md documents all Claude Code sessions, significant agent redirections, and the major change made after manual verification. 5. All nine implementation phases are documented as complete and have corresponding Git commits. 6. REFLECTION.md contains all four completed reflection sections. 7. No real credentials, API keys, personal databases, or uploaded videos are tracked. 8. The working tree is clean and main matches origin/main. Report each item as PASS, FAIL, or NOT VERIFIED, with specific supporting evidence."
+- Corrections: "I approve correcting the remaining submission issues identified in the final audit. 1. Update README.md to identify and link every required project artifact, including REFLECTION.md and CLAUDE.md. 2. Create a tracked .env.example file containing safe example values for DJANGO_SECRET_KEY, DJANGO_DEBUG, and DJANGO_ALLOWED_HOSTS. Ensure the README accurately explains how to use these configuration values. Do not introduce new dependencies or change application behavior. 3. Record the final submission audit and these documentation corrections in Session 17 of PROMPTS.md. 4. Do not modify REFLECTION.md or any application functionality. [...] 7. Repeat the eight-item final submission audit and report the results with supporting evidence."
+
+#### Audit Results (read-only, before corrections)
+
+- The repository does not contain the course's own submission checklist, so artifacts were checked against those named in `CLAUDE.md`, the PRD, the plan, and the audit items.
+- **PASS:** 1 (artifacts tracked, apart from item 3), 4 (Sessions 1–16, redirections, and the template-order change after manual verification; the read-only audit itself was not logged because no files could be changed), 5 (all nine phases "Status: Complete" in the plan and verification records, with phase commits `81dc496` through `6a054f8`), 6 (the user's `REFLECTION.md`, commit `ced5fc9`, has four written sections), 7 (no tracked or historical databases, videos, `.env`, keys, logs, or personal email), 8 (clean tree; `HEAD` and `origin/main` both `ced5fc9`).
+- **FAIL:** 2 (`README.md` did not mention `REFLECTION.md` or link `CLAUDE.md`); 3 (no `.env.example`, although `.gitignore` already allowed one with `!.env.example`).
+
+#### Work Completed
+
+- **`.env.example`** (new, tracked): `DJANGO_SECRET_KEY=replace-with-a-long-random-value`, `DJANGO_DEBUG=1`, `DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1`, with comments. The values are placeholders or the app's own local defaults; no real secret.
+- **README "Configuration":** states that nothing needs to be set for local use; that the app reads environment variables only and does not load `.env` itself (no loader was added, so no new dependency and no behavior change); how to copy `.env.example` to the Git-ignored `.env`, generate a key with Python's `secrets` module, and load `.env` into the current PowerShell window before `runserver`; that the variables last only for that window.
+- **README "Project documents":** a table locating every artifact: `README.md`, `CLAUDE.md`, research, design decisions, prototype, PRD, plan, `PROMPTS.md`, verification records 1–9, `REFLECTION.md`, `.env.example`, and the test folders. `.env.example` added to the project structure.
+- `REFLECTION.md` and application code were not modified.
+
+#### Verification Results
+
+- **Loading procedure (actual):** in a scratch folder, a copy of `.env.example` edited to `DJANGO_DEBUG=0` and an extra host was loaded with the README's PowerShell commands; Django then reported `DEBUG False`, `ALLOWED_HOSTS ['localhost', '127.0.0.1', '192.168.1.20']`, and the placeholder key (comment lines were skipped). The key-generation command printed a 67-character key. The scratch folder was deleted; no `.env` was created in the repository.
+- **README links (actual):** all 21 relative links resolve to files or folders tracked by Git; the 3 external links are the uv and Git sites.
+
+#### Next Steps
+
+- Commit and push the documentation corrections, then repeat the eight-item audit.

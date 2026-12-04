@@ -61,7 +61,7 @@ Enter an email address and a password. The Django admin is at <http://127.0.0.1:
 
 ### Configuration
 
-Settings come from environment variables with safe local defaults. Nothing needs to be set for local use.
+Settings come from environment variables with safe local defaults. **Nothing needs to be set for local use**; the setup above works without any of them.
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -69,11 +69,31 @@ Settings come from environment variables with safe local defaults. Nothing needs
 | `DJANGO_DEBUG` | `1` (on) | Set to `0` to turn debug mode off |
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated host names or addresses the app answers to |
 
-In PowerShell, a variable is set for the current window like this:
+[`.env.example`](.env.example) lists these variables with safe example values. StrengthTrack reads environment variables only; it does **not** load a `.env` file by itself. To use the file:
 
-```powershell
-$env:DJANGO_SECRET_KEY = "replace-with-a-long-random-value"
-```
+1. Copy it to `.env` (Git ignores `.env`, so your values are never committed) and edit the values:
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+   To generate your own secret key:
+
+   ```powershell
+   uv run python -c "import secrets; print(secrets.token_urlsafe(50))"
+   ```
+
+2. Load `.env` into the current PowerShell window, then start the server from that same window:
+
+   ```powershell
+   Get-Content .env | Where-Object { $_ -match '^\s*[A-Za-z_]+=' } | ForEach-Object {
+       $name, $value = $_ -split '=', 2
+       Set-Item -Path "Env:$($name.Trim())" -Value $value.Trim()
+   }
+   uv run python manage.py runserver
+   ```
+
+The variables last only for that window. A single variable can also be set directly, for example `$env:DJANGO_DEBUG = "0"`.
 
 ### Opening it on a phone (optional)
 
@@ -119,17 +139,25 @@ templates/       Base layout, partials, and per-app pages
 static/          Project CSS and vendored htmx and Bootstrap (with licenses)
 private_media/   Uploaded videos (created on first upload; git-ignored; never served directly)
 docs/            Research, prototypes, PRD, plan, and verification records
+.env.example     Example configuration values (see Configuration)
 ```
 
 ## Project documents
 
-- Research: [`docs/research/strengthtrack-research.md`](docs/research/strengthtrack-research.md)
-- Design decisions: [`docs/plans/strengthtrack-design-decisions.md`](docs/plans/strengthtrack-design-decisions.md)
-- UI prototype (approved variant A, open in a browser): [`docs/prototypes/index.html`](docs/prototypes/index.html)
-- Product requirements (PRD): [`docs/plans/strengthtrack-prd.md`](docs/plans/strengthtrack-prd.md)
-- Implementation plan: [`docs/plans/strengthtrack-plan.md`](docs/plans/strengthtrack-plan.md)
-- AI engineering log: [`PROMPTS.md`](PROMPTS.md)
-- Verification records: [Phase 1](docs/verification/phase-1.md) · [Phase 2](docs/verification/phase-2.md) · [Phase 3](docs/verification/phase-3.md) · [Phase 4](docs/verification/phase-4.md) · [Phase 5](docs/verification/phase-5.md) · [Phase 6](docs/verification/phase-6.md) · [Phase 7](docs/verification/phase-7.md) · [Phase 8](docs/verification/phase-8.md) · [Phase 9](docs/verification/phase-9.md)
+| Artifact | Location |
+|---|---|
+| Project README (this file) | [`README.md`](README.md) |
+| Engineering guidelines for Claude Code | [`CLAUDE.md`](CLAUDE.md) |
+| Technical research | [`docs/research/strengthtrack-research.md`](docs/research/strengthtrack-research.md) |
+| Design decisions | [`docs/plans/strengthtrack-design-decisions.md`](docs/plans/strengthtrack-design-decisions.md) |
+| UI prototype (approved variant A; open in a browser) | [`docs/prototypes/index.html`](docs/prototypes/index.html) |
+| Product requirements (PRD) | [`docs/plans/strengthtrack-prd.md`](docs/plans/strengthtrack-prd.md) |
+| Implementation plan | [`docs/plans/strengthtrack-plan.md`](docs/plans/strengthtrack-plan.md) |
+| AI engineering log | [`PROMPTS.md`](PROMPTS.md) |
+| Verification records | [Phase 1](docs/verification/phase-1.md) · [Phase 2](docs/verification/phase-2.md) · [Phase 3](docs/verification/phase-3.md) · [Phase 4](docs/verification/phase-4.md) · [Phase 5](docs/verification/phase-5.md) · [Phase 6](docs/verification/phase-6.md) · [Phase 7](docs/verification/phase-7.md) · [Phase 8](docs/verification/phase-8.md) · [Phase 9](docs/verification/phase-9.md) |
+| Final project reflection | [`REFLECTION.md`](REFLECTION.md) |
+| Example environment configuration | [`.env.example`](.env.example) |
+| Automated tests | [`accounts/tests/`](accounts/tests/) and [`training/tests/`](training/tests/) |
 
 ## Known limitations
 
