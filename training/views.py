@@ -10,7 +10,10 @@ from django.views.decorators.http import require_GET, require_POST
 from . import services
 from .forms import (
     AddExerciseForm,
+    EditExerciseFormSet,
+    EditSetFormSet,
     ExerciseForm,
+    HistoryFilterForm,
     LibraryFilterForm,
     MoveExerciseForm,
     SetFieldForm,
@@ -20,6 +23,7 @@ from .forms import (
 )
 
 LIBRARY_PAGE_SIZE = 25
+HISTORY_PAGE_SIZE = 20
 
 
 def is_htmx_partial(request):
@@ -44,7 +48,24 @@ def workout(request):
 
 
 def history(request):
-    return render(request, "training/history.html", {"tab": "history"})
+    exercises = services.history_exercises(request.user)
+    filter_form = HistoryFilterForm(request.GET, exercises=exercises)
+    filters = filter_form.filters()
+    sessions = services.history_sessions(request.user, **filters)
+    page = Paginator(sessions, HISTORY_PAGE_SIZE).get_page(request.GET.get("page"))
+    context = {
+        "tab": "history",
+        "filter_form": filter_form,
+        "filters": filters,
+        "exercises": exercises,
+        "page": page,
+    }
+    template = "training/history.html"
+    if is_htmx_partial(request):
+        template += "#results"
+    response = render(request, template, context)
+    patch_vary_headers(response, ["HX-Request"])
+    return response
 
 
 def exercises(request):
@@ -511,13 +532,141 @@ def session_discard(request, pk):
 
 
 def history_detail(request, pk):
-    """A simple completed-workout page (the full page comes in Phase 7)."""
-    session = get_object_or_404(
-        services.own_sessions(request.user), pk=pk, finished_at__isnull=False
-    )
+    """A completed workout: its exercises and checked sets, Edit, and Delete."""
+    session = get_object_or_404(services.own_finished_sessions(request.user), pk=pk)
     context = {
         "tab": "history",
         "session": session,
         "cards": services.session_cards(session),
     }
     return render(request, "training/history_detail.html", context)
+
+
+@require_POST
+def history_delete(request, pk):
+    session = get_object_or_404(services.own_finished_sessions(request.user), pk=pk)
+    services.delete_completed_workout(session)
+    messages.success(request, f"Deleted “{session.name}”.")
+    return redirect("training:history")
+
+
+def history_edit(request, pk):
+    """Edit mode for a completed workout: one form, nothing saved until Save.
+
+    - GET with ``picker``: the exercise picker results (htmx).
+    - POST with ``action``: an unsaved add/addset/up/down; returns the rows (htmx).
+    - POST without ``action``: Save Changes (validates all, saves atomically).
+    """
+    session = get_object_or_404(services.own_finished_sessions(request.user), pk=pk)
+    addable = services.picker_exercises(request.user)
+    context = {"tab": "history", "session": session, "edit_url": request.path}
+
+    if request.method == "GET" and "picker" in request.GET:
+        added = {
+            value
+            for key, value in request.GET.items()
+            if key.startswith("ex-") and key.endswith("-exercise")
+        }
+        q = request.GET.get("q", "").strip()[:100]
+        results = addable.filter(name__icontains=q) if q else addable
+        context |= {
+            "results": results.order_by(Lower("name"), "pk"),
+            "added": added,
+        }
+        return render(request, "training/history_edit.html#picker", context)
+
+    if request.method == "POST":
+        name_form = WorkoutNameForm(request.POST)
+        ex_formset = EditExerciseFormSet(request.POST, prefix="ex")
+        set_formset = EditSetFormSet(request.POST, prefix="set")
+        action = request.POST.get("action", "")
+        if action:
+            rows = edit_rows_as_typed(ex_formset, set_formset)
+            rows = services.apply_edit_action(rows, action, addable)
+            ex_initial, set_initial = services.flatten_edit_rows(rows)
+            context["changed"] = True  # so Cancel asks first
+            context |= edit_context(
+                request.user,
+                EditExerciseFormSet(initial=ex_initial, prefix="ex"),
+                EditSetFormSet(initial=set_initial, prefix="set"),
+            )
+            return render(request, "training/history_edit.html#edit_rows", context)
+        if name_form.is_valid() and ex_formset.is_valid() and set_formset.is_valid():
+            try:
+                rows = services.nest_edit_rows(
+                    [f.cleaned_data for f in ex_formset.forms],
+                    [f.cleaned_data for f in set_formset.forms],
+                )
+                services.save_completed_workout(
+                    request.user, session, name_form.cleaned_data["name"], rows
+                )
+            except services.UnknownRow as error:
+                raise Http404 from error
+            except services.SessionError as error:
+                context["save_errors"] = [str(error)]
+            else:
+                messages.success(request, "Saved changes.")
+                return redirect("training:history-detail", pk=session.pk)
+        status = 422
+    else:
+        name_form = WorkoutNameForm(initial={"name": session.name})
+        ex_initial, set_initial = services.flatten_edit_rows(
+            services.workout_edit_rows(session)
+        )
+        ex_formset = EditExerciseFormSet(initial=ex_initial, prefix="ex")
+        set_formset = EditSetFormSet(initial=set_initial, prefix="set")
+        status = 200
+    context |= {"name_form": name_form} | edit_context(
+        request.user, ex_formset, set_formset
+    )
+    return render(request, "training/history_edit.html", context, status=status)
+
+
+def edit_rows_as_typed(ex_formset, set_formset):
+    """Edit-mode rows from the posted values as typed (for unsaved actions)."""
+
+    def as_int(value):
+        return int(value) if str(value or "").isdigit() else None
+
+    exercises = [
+        {
+            "id": as_int(f["id"].value()),
+            "exercise": as_int(f["exercise"].value()),
+            "remove": bool(f["remove"].value()),
+        }
+        for f in ex_formset.forms
+    ]
+    sets = [
+        {
+            "id": as_int(f["id"].value()),
+            "ex": as_int(f["ex"].value()),
+            **{name: f[name].value() for name in ("weight", "reps", "rpe")},
+            "done": bool(f["done"].value()),
+            "remove": bool(f["remove"].value()),
+        }
+        for f in set_formset.forms
+    ]
+    try:
+        return services.nest_edit_rows(exercises, sets)
+    except services.UnknownRow as error:
+        raise Http404 from error
+
+
+def edit_context(user, ex_formset, set_formset):
+    """Group the set forms under their exercise forms, with exercise names."""
+    ids = [f["exercise"].value() for f in ex_formset.forms]
+    names = {
+        str(e.pk): e
+        for e in services.visible_exercises(user).filter(
+            pk__in=[i for i in ids if str(i).isdigit()]
+        )
+    }
+    cards = [
+        {"index": i, "form": f, "exercise": names.get(str(ids[i])), "sets": []}
+        for i, f in enumerate(ex_formset.forms)
+    ]
+    for f in set_formset.forms:
+        index = f["ex"].value()
+        if str(index).isdigit() and int(index) < len(cards):
+            cards[int(index)]["sets"].append(f)
+    return {"ex_formset": ex_formset, "set_formset": set_formset, "cards": cards}

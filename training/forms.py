@@ -4,6 +4,7 @@ from django import forms
 from django.db.models import Q
 
 from .models import Exercise
+from .services import CHECK_NEEDS_VALUES
 
 
 class ExerciseForm(forms.ModelForm):
@@ -80,6 +81,30 @@ class LibraryFilterForm(forms.Form):
             "equipment": data.get("equipment", ""),
             "sort": data.get("sort") or "az",
             "archived": data.get("archived", False),
+        }
+
+
+class HistoryFilterForm(forms.Form):
+    """Validates the history list's URL parameters. Invalid values are ignored."""
+
+    SORT_CHOICES = (("newest", "Newest first"), ("oldest", "Oldest first"))
+
+    q = forms.CharField(required=False, max_length=100)
+    sort = forms.ChoiceField(required=False, choices=SORT_CHOICES)
+    exercise = forms.ModelChoiceField(required=False, queryset=Exercise.objects.none())
+
+    def __init__(self, *args, exercises, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["exercise"].queryset = exercises
+
+    def filters(self):
+        """The cleaned values, falling back to defaults for invalid fields."""
+        self.is_valid()
+        data = getattr(self, "cleaned_data", {})
+        return {
+            "q": data.get("q", "").strip(),
+            "sort": data.get("sort") or "newest",
+            "exercise": data.get("exercise"),
         }
 
 
@@ -253,3 +278,33 @@ class SetFieldForm(forms.Form):
         if value is not None and value % Decimal("0.5"):
             raise forms.ValidationError(RPE_ERROR)
         return value
+
+
+class EditExerciseForm(forms.Form):
+    """One exercise row of a completed workout in edit mode (PRD story 40)."""
+
+    id = forms.IntegerField(required=False, widget=forms.HiddenInput)
+    exercise = forms.IntegerField(widget=forms.HiddenInput)
+    remove = forms.BooleanField(required=False)
+
+
+class EditSetForm(SetFieldForm):
+    """One set row in edit mode: the autosave rules, plus its exercise row
+    (``ex``, the index of that row), the ✓, and the removal mark."""
+
+    id = forms.IntegerField(required=False, widget=forms.HiddenInput)
+    ex = forms.IntegerField(min_value=0, widget=forms.HiddenInput)
+    done = forms.BooleanField(required=False)
+    remove = forms.BooleanField(required=False)
+
+    def clean(self):
+        data = super().clean()
+        if self.errors or not data.get("done") or data.get("remove"):
+            return data  # a set marked for removal is deleted, so isn't checked
+        if data.get("weight") is None or data.get("reps") is None:
+            raise forms.ValidationError(CHECK_NEEDS_VALUES)
+        return data
+
+
+EditExerciseFormSet = forms.formset_factory(EditExerciseForm, extra=0)
+EditSetFormSet = forms.formset_factory(EditSetForm, extra=0)

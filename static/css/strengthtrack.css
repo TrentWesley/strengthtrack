@@ -91,6 +91,7 @@ textarea.st-input.form-control { height: auto; min-height: 90px; }
 .st-filters { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
 .st-filters .form-select { min-width: 0; }
 .st-sort { flex: 1; }
+.st-filters .st-half { flex: 1 1 0; }
 .st-switch { display: flex; align-items: center; gap: 8px; flex: 1; color: var(--st-muted); font-size: 14px; white-space: nowrap; }
 .st-switch input { accent-color: #d9d9de; width: 18px; height: 18px; }
 .st-list-card { display: flex; align-items: center; gap: 10px; padding: 12px; text-decoration: none; }
@@ -183,3 +184,22 @@ textarea.st-input.form-control { height: auto; min-height: 90px; }
 .st-pr:empty { display: none; }
 .st-stat-date { font-size: 11px; color: var(--st-dim); margin-top: 2px; }
 .st-rm-grid span + b + span { font-size: 10px; }
+
+/* Completed-workout edit mode: nothing autosaves; ✕ stages a removal (struck through, with Undo). */
+.st-edit-grid { display: grid; grid-template-columns: 20px minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 40px 40px; gap: 4px; align-items: center; }
+.st-edit-grid .st-cell.form-control { height: 40px; padding: 0 2px; text-align: center; }
+.st-check:has(.st-done-box:checked) { background: var(--st-green); border-color: var(--st-green); color: #07120b; }
+.st-check:has(:focus-visible), .st-x:has(:focus-visible) { outline: 2px solid #5a5c63; outline-offset: 1px; }
+.st-edit-set:has(.st-done-box:checked) > .st-row { background: var(--st-green-dim); }
+.st-x { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 40px; margin: 0; border-radius: 10px; cursor: pointer; }
+.st-undo { display: none; font-size: 13px; color: var(--st-text); text-decoration: underline; text-underline-offset: 3px; }
+.st-x:has(.st-remove-box:checked) .st-x-icon { display: none; }
+.st-x:has(.st-remove-box:checked) .st-undo { display: inline; }
+.st-edit-set:has(> .st-row .st-remove-box:checked) .st-cell,
+.st-edit-set:has(> .st-row .st-remove-box:checked) .st-setno,
+.st-edit-ex:has(> .st-edit-ex-head .st-remove-box:checked) .st-card-title { text-decoration: line-through; opacity: .45; }
+.st-edit-ex:has(> .st-edit-ex-head .st-remove-box:checked) :is(.st-edit-set, .st-grid-head, .st-add-set) { opacity: .45; text-decoration: line-through; }
+/* Cancel / Save Changes bar: pinned just above the bottom tab bar (fixed, because .st-main's
+   overflow-x: hidden stops position: sticky from sticking); the form leaves room for it. */
+.st-save-bar { position: fixed; left: 0; right: 0; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 9; display: flex; gap: 8px; max-width: 640px; margin: 0 auto; padding: 10px 12px; background: var(--st-bg); border-top: 1px solid var(--st-line); }
+#edit-form { padding-bottom: 72px; }

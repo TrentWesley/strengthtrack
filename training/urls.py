@@ -61,6 +61,8 @@ urlpatterns = [
         name="session-exercise-remove",
     ),
     path("history/<int:pk>/", views.history_detail, name="history-detail"),
+    path("history/<int:pk>/edit/", views.history_edit, name="history-edit"),
+    path("history/<int:pk>/delete/", views.history_delete, name="history-delete"),
     path("exercises/", views.exercises, name="exercises"),
     path("exercises/new/", views.exercise_create, name="exercise-create"),
     path("exercises/<int:pk>/", views.exercise_detail, name="exercise-detail"),

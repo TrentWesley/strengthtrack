@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}Edit workout{% endblock %}
+{% block heading %}Edit workout{% endblock %}
+{% block content %}
+{# Edit mode: one form, nothing is written until Save Changes. Cancel sends nothing. #}
+<form id="edit-form" method="post" action="{{ edit_url }}" novalidate{% if name_form.is_bound %} data-dirty="1"{% endif %}
+      hx-on:input="this.dataset.dirty = '1'" hx-on:change="this.dataset.dirty = '1'">
+  {% csrf_token %}
+  <label class="st-label" for="edit-name">Workout name</label>
+  <input class="form-control st-input{% if name_form.name.errors %} is-invalid{% endif %}" id="edit-name" name="name" maxlength="100" autocomplete="off"
+         value="{{ name_form.name.value|default_if_none:'' }}"{% if name_form.name.errors %} aria-invalid="true" aria-describedby="edit-name-errors"{% endif %}>
+  {% if name_form.name.errors %}<div class="st-error" id="edit-name-errors" role="alert">{% for e in name_form.name.errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
+  <p class="st-muted small mt-2 mb-3">{{ session.started_at|date:"D, M j, Y · g:i A" }} – {{ session.finished_at|time:"g:i A" }}</p>
+  {% if save_errors %}<div class="st-error st-form-error mb-3" role="alert">{% for e in save_errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
+
+  {% partialdef edit_rows inline %}
+  <div id="edit-rows"{% if changed %} data-changed="1"{% endif %}>
+    {{ ex_formset.management_form }}
+    {{ set_formset.management_form }}
+    {% for card in cards %}
+    {% with f=card.form %}
+    <section class="st-card st-ex st-edit-ex" aria-labelledby="edit-ex-{{ card.index }}">
+      {{ f.id }}{{ f.exercise }}
+      <div class="st-edit-ex-head d-flex align-items-center gap-1">
+        <div class="st-card-title flex-grow-1 min-w-0" id="edit-ex-{{ card.index }}">{{ card.exercise.name|default:"Unknown exercise" }}{% if card.exercise.is_archived %} <span class="st-muted small">(archived)</span>{% endif %}</div>
+        <button type="button" class="st-icon-btn st-icon-sm" aria-label="Move {{ card.exercise.name }} up"{% if forloop.first %} disabled{% endif %}
+                hx-post="{{ edit_url }}" hx-include="#edit-form" hx-vals='{"action": "up:{{ card.index }}"}' hx-target="#edit-rows" hx-swap="outerHTML">{% include "icons/up.svg" %}</button>
+        <button type="button" class="st-icon-btn st-icon-sm" aria-label="Move {{ card.exercise.name }} down"{% if forloop.last %} disabled{% endif %}
+                hx-post="{{ edit_url }}" hx-include="#edit-form" hx-vals='{"action": "down:{{ card.index }}"}' hx-target="#edit-rows" hx-swap="outerHTML">{% include "icons/down.svg" %}</button>
+        <label class="st-x" title="Remove this exercise when saving">
+          <input type="checkbox" class="st-remove-box visually-hidden" name="{{ f.prefix }}-remove"{% if f.remove.value %} checked{% endif %}>
+          <span class="st-x-icon st-danger-text" aria-hidden="true">{% include "icons/x.svg" %}</span><span class="st-undo">Undo</span>
+          <span class="visually-hidden">Remove {{ card.exercise.name }}</span>
+        </label>
+      </div>
+      <div class="st-edit-grid st-grid-head" aria-hidden="true"><span>Set</span><span>lb</span><span>Reps</span><span>RPE</span><span></span><span></span></div>
+      {% for s in card.sets %}
+      <div class="st-set st-edit-set">
+        {{ s.id }}{{ s.ex }}
+        <div class="st-edit-grid st-row">
+          <span class="st-setno">{{ forloop.counter }}</span>
+          <input class="form-control st-cell" name="{{ s.prefix }}-weight" inputmode="decimal" autocomplete="off" value="{{ s.weight.value|default_if_none:'' }}" aria-label="Set {{ forloop.counter }} weight in pounds"{% if s.weight.errors %} aria-invalid="true"{% endif %}>
+          <input class="form-control st-cell" name="{{ s.prefix }}-reps" inputmode="numeric" autocomplete="off" value="{{ s.reps.value|default_if_none:'' }}" aria-label="Set {{ forloop.counter }} reps"{% if s.reps.errors %} aria-invalid="true"{% endif %}>
+          <input class="form-control st-cell" name="{{ s.prefix }}-rpe" inputmode="decimal" autocomplete="off" value="{{ s.rpe.value|default_if_none:'' }}" aria-label="Set {{ forloop.counter }} RPE (optional)"{% if s.rpe.errors %} aria-invalid="true"{% endif %}>
+          <label class="st-check">
+            <input type="checkbox" class="st-done-box visually-hidden" name="{{ s.prefix }}-done"{% if s.done.value %} checked{% endif %}>
+            {% include "icons/check.svg" %}<span class="visually-hidden">Set {{ forloop.counter }} done</span>
+          </label>
+          <label class="st-x" title="Remove this set when saving">
+            <input type="checkbox" class="st-remove-box visually-hidden" name="{{ s.prefix }}-remove"{% if s.remove.value %} checked{% endif %}>
+            <span class="st-x-icon st-danger-text" aria-hidden="true">{% include "icons/x.svg" %}</span><span class="st-undo">Undo</span>
+            <span class="visually-hidden">Remove set {{ forloop.counter }}</span>
+          </label>
+        </div>
+        {% if s.errors %}<div class="st-error st-set-errors" role="alert">{% for e in s.non_field_errors %}<div>{{ e }}</div>{% endfor %}{% for field in s %}{% for e in field.errors %}<div>{{ e }}</div>{% endfor %}{% endfor %}</div>{% endif %}
+      </div>
+      {% endfor %}
+      <button type="button" class="st-add-set" hx-post="{{ edit_url }}" hx-include="#edit-form" hx-vals='{"action": "addset:{{ card.index }}"}' hx-target="#edit-rows" hx-swap="outerHTML">+ Add set</button>
+    </section>
+    {% endwith %}
+    {% endfor %}
+  </div>
+  {% endpartialdef %}
+
+  <button type="button" class="btn st-btn-ghost w-100 mt-1" data-bs-toggle="offcanvas" data-bs-target="#exercise-picker">+ Add exercise</button>
+  <p class="st-hint text-center mt-3">Nothing is saved until you tap Save Changes. Unchecked sets, and exercises left without sets, are removed when you save.</p>
+
+  <div class="st-save-bar">
+    <button type="button" class="btn st-btn-ghost flex-grow-1"
+            hx-on:click="if (document.getElementById('edit-form').dataset.dirty || document.querySelector('#edit-rows[data-changed]')) { bootstrap.Modal.getOrCreateInstance(document.getElementById('cancel-dialog')).show() } else { window.location = '{% url 'training:history-detail' session.pk %}' }">Cancel</button>
+    <button type="submit" class="btn st-btn-primary flex-grow-1">Save Changes</button>
+  </div>
+</form>
+
+<div class="offcanvas offcanvas-bottom st-sheet" tabindex="-1" id="exercise-picker" aria-labelledby="exercise-picker-title">
+  <div class="offcanvas-header">
+    <h2 class="offcanvas-title st-card-title" id="exercise-picker-title">Add exercise</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+  </div>
+  <div class="offcanvas-body pt-0">
+    <label class="visually-hidden" for="picker-q">Search exercises</label>
+    <input class="form-control st-input mb-2" type="search" id="picker-q" name="q" placeholder="Search exercises" autocomplete="off" maxlength="100">
+    <div id="picker-results" hx-get="{{ edit_url }}" hx-vals='{"picker": "1"}' hx-include="#picker-q, #edit-rows"
+         hx-trigger="show.bs.offcanvas from:#exercise-picker, input changed delay:300ms from:#picker-q, search from:#picker-q">
+      <div class="st-muted small">Loading…</div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="cancel-dialog" tabindex="-1" aria-labelledby="cancel-dialog-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content st-dialog">
+      <div class="modal-body">
+        <h2 class="st-card-title mb-2" id="cancel-dialog-title">Discard changes?</h2>
+        <p class="st-muted mb-3">Your edits will be lost. The saved workout stays as it was.</p>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn st-btn-ghost flex-grow-1" data-bs-dismiss="modal">Keep editing</button>
+          <a class="btn st-btn-danger flex-grow-1" href="{% url 'training:history-detail' session.pk %}">Discard</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% partialdef picker %}
+{% for exercise in results %}
+{% if exercise.pk|stringformat:"s" in added %}
+<div class="st-pick st-pick-added"><span class="flex-grow-1 min-w-0">{{ exercise.name }}</span><span class="st-tag">Already added</span></div>
+{% else %}
+<button type="button" class="st-pick" data-bs-dismiss="offcanvas"
+        hx-post="{{ edit_url }}" hx-include="#edit-form" hx-vals='{"action": "add:{{ exercise.pk }}"}' hx-target="#edit-rows" hx-swap="outerHTML">
+  <span class="flex-grow-1 min-w-0">{{ exercise.name }}<span class="d-block st-muted small">{{ exercise.get_muscle_group_display }} · {{ exercise.get_equipment_display }}</span></span>
+  <span class="st-chev" aria-hidden="true">+</span>
+</button>
+{% endif %}
+{% empty %}
+<div class="st-empty py-4">No exercises match.</div>
+{% endfor %}
+{% endpartialdef %}

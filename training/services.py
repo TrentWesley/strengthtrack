@@ -6,7 +6,7 @@ from fractions import Fraction
 from typing import NamedTuple
 
 from django.db import IntegrityError, transaction
-from django.db.models import F, OuterRef, Prefetch, Q, Subquery
+from django.db.models import Count, F, OuterRef, Prefetch, Q, Subquery
 from django.db.models.functions import Lower
 from django.utils import timezone
 
@@ -180,6 +180,9 @@ def save_template(user, template, name, rows):
 
 
 # ---------- workout sessions ----------
+
+
+CHECK_NEEDS_VALUES = "Enter weight and reps before checking this set."
 
 
 class SessionError(Exception):
@@ -541,7 +544,7 @@ def toggle_set(session_set):
         session_set.completed_order = None
     else:
         if session_set.weight is None or session_set.reps is None:
-            raise SessionError("Enter weight and reps before checking this set.")
+            raise SessionError(CHECK_NEEDS_VALUES)
         session_id = session_set.session_exercise.session_id
         WorkoutSession.objects.filter(pk=session_id).update(
             check_counter=F("check_counter") + 1
@@ -670,3 +673,252 @@ def remove_set(session_set, confirmed=False):
 
 def discard_session(session):
     session.delete()
+
+
+# ---------- completed workouts: history and edit mode ----------
+
+
+class UnknownRow(Exception):
+    """A submitted exercise or set doesn't belong to the workout being edited."""
+
+
+def own_finished_sessions(user):
+    return own_sessions(user).filter(finished_at__isnull=False)
+
+
+def history_exercises(user):
+    """Exercises for the history filter: those in the user's finished workouts
+    (built-ins and the user's own only), by name."""
+    return (
+        visible_exercises(user)
+        .filter(sessions__in=own_finished_sessions(user))
+        .distinct()
+        .order_by(Lower("name"), "pk")
+    )
+
+
+def history_sessions(user, q="", sort="newest", exercise=None):
+    """The user's finished workouts for the History tab (PRD stories 36–38),
+    with ``exercise_count`` and ``set_count`` (checked sets) for the cards.
+
+    The exercise filter uses the session–exercise many-to-many field, in a
+    subquery so it can't narrow the counts. Ties in start time go by id.
+    """
+    sessions = own_finished_sessions(user)
+    if q:
+        sessions = sessions.filter(name__icontains=q)
+    if exercise is not None:
+        with_exercise = WorkoutSession.objects.filter(exercises=exercise)
+        sessions = sessions.filter(pk__in=with_exercise.values("pk"))
+    order = ("started_at", "pk") if sort == "oldest" else ("-started_at", "-pk")
+    return sessions.annotate(
+        exercise_count=Count("items", distinct=True),
+        set_count=Count("items__sets", filter=Q(items__sets__is_completed=True)),
+    ).order_by(*order)
+
+
+@transaction.atomic
+def delete_completed_workout(session):
+    """Delete a finished workout with its exercise rows and sets (PRD story 41).
+    Exercises and templates are untouched; records and previous performance
+    are computed from stored sets, so they update by themselves."""
+    session.delete()
+
+
+def workout_edit_rows(session):
+    """Edit-mode rows for a completed workout: one dict per exercise, in order,
+    each with its sets. Nothing here is saved; Save Changes does that."""
+    return [
+        {
+            "id": item.pk,
+            "exercise": item.exercise_id,
+            "remove": False,
+            "sets": [
+                {
+                    "id": s.pk,
+                    "weight": plain_number(s.weight),
+                    "reps": s.reps,
+                    "rpe": plain_number(s.rpe),
+                    "done": s.is_completed,
+                    "remove": False,
+                }
+                for s in item.sets.all()
+            ],
+        }
+        for item in session.items.prefetch_related(
+            Prefetch("sets", queryset=SessionSet.objects.order_by("position"))
+        ).order_by("position")
+    ]
+
+
+def blank_edit_set():
+    return {
+        "id": None,
+        "weight": None,
+        "reps": None,
+        "rpe": None,
+        "done": False,
+        "remove": False,
+    }
+
+
+def flatten_edit_rows(rows):
+    """Formset initial data: exercise rows, and set rows that name their
+    exercise row by index (``ex``)."""
+    exercises, sets = [], []
+    for index, row in enumerate(rows):
+        exercises.append({k: row[k] for k in ("id", "exercise", "remove")})
+        sets.extend({**s, "ex": index} for s in row["sets"])
+    return exercises, sets
+
+
+def nest_edit_rows(exercises, sets):
+    """The reverse of flatten_edit_rows; a set naming no exercise row is an error."""
+    rows = [{**row, "sets": []} for row in exercises]
+    for s in sets:
+        index = s.get("ex")
+        if not isinstance(index, int) or not 0 <= index < len(rows):
+            raise UnknownRow
+        rows[index]["sets"].append({k: v for k, v in s.items() if k != "ex"})
+    return rows
+
+
+def apply_edit_action(rows, action, addable_exercises):
+    """Edit-mode rows after an unsaved action: add:<exercise id> (one empty set),
+    addset:<row>, up:<row>, down:<row>. Typed values and removal marks are kept."""
+    verb, _, arg = action.partition(":")
+    rows = list(rows)
+    if verb == "add":
+        already = {str(row["exercise"]) for row in rows}
+        exercise = addable_exercises.filter(pk=arg).first() if arg.isdigit() else None
+        if exercise and str(exercise.pk) not in already:
+            rows.append(
+                {
+                    "id": None,
+                    "exercise": exercise.pk,
+                    "remove": False,
+                    "sets": [blank_edit_set()],
+                }
+            )
+        return rows
+    if not arg.isdigit() or int(arg) >= len(rows):
+        return rows
+    i = int(arg)
+    if verb == "addset":
+        rows[i] = {**rows[i], "sets": [*rows[i]["sets"], blank_edit_set()]}
+    elif verb == "up" and i > 0:
+        rows[i - 1], rows[i] = rows[i], rows[i - 1]
+    elif verb == "down" and i < len(rows) - 1:
+        rows[i], rows[i + 1] = rows[i + 1], rows[i]
+    return rows
+
+
+def check_edit_rows(user, rows, items, sets):
+    """Validate the edit form's rows before anything is written.
+
+    Raises UnknownRow (a 404) for ids that aren't this workout's, are repeated,
+    or don't match their exercise row, and SessionError for an exercise that
+    can't be added, a duplicate exercise, or no checked set left.
+    """
+    seen_items, seen_sets, seen_exercises = set(), set(), set()
+    for row in rows:
+        if row["id"] is not None:
+            item = items.get(row["id"])
+            if item is None or row["id"] in seen_items:
+                raise UnknownRow
+            if item.exercise_id != row["exercise"]:
+                raise UnknownRow
+            seen_items.add(row["id"])
+        for data in row["sets"]:
+            if data["id"] is None:
+                continue
+            stored = sets.get(data["id"])
+            if stored is None or data["id"] in seen_sets:
+                raise UnknownRow
+            if row["id"] is None or stored.session_exercise_id != row["id"]:
+                raise UnknownRow
+            seen_sets.add(data["id"])
+
+    new_ids = [row["exercise"] for row in rows if row["id"] is None]
+    addable = picker_exercises(user).in_bulk(new_ids)
+    names = dict(
+        Exercise.objects.filter(pk__in=[r["exercise"] for r in rows]).values_list(
+            "pk", "name"
+        )
+    )
+    for row in rows:  # addable first, so only allowed names are ever shown
+        if row["id"] is None and row["exercise"] not in addable:
+            raise SessionError("This exercise can’t be added.")
+        if row["exercise"] in seen_exercises:
+            raise SessionError(f"{names[row['exercise']]} is already in this workout.")
+        seen_exercises.add(row["exercise"])
+
+    if not any(
+        s["done"] and not s["remove"]
+        for row in rows
+        if not row["remove"]
+        for s in row["sets"]
+    ):
+        raise SessionError("No checked sets would remain. Delete the workout instead.")
+
+
+@transaction.atomic
+def save_completed_workout(user, session, name, rows):
+    """Save Changes (PRD story 40): apply the edit form in one transaction.
+
+    ``rows`` are the cleaned exercise rows in display order, each with its sets.
+    Kept: rows not marked for removal, and their sets that are checked and not
+    marked. Everything else in the workout is deleted, as are exercises left
+    without sets. Kept rows are updated in place and renumbered 1..n. Stored
+    sets keep their check order; newly checked sets get the next numbers in
+    display order. The start and finish times are never changed.
+    """
+    items = {item.pk: item for item in session.items.all()}
+    sets = {
+        s.pk: s for s in SessionSet.objects.filter(session_exercise__session=session)
+    }
+    check_edit_rows(user, rows, items, sets)
+
+    kept_items, kept_sets = [], []  # kept_sets: (item, set) in display order
+    for row in rows:
+        if row["remove"]:
+            continue
+        row_sets = [s for s in row["sets"] if s["done"] and not s["remove"]]
+        if not row_sets:
+            continue
+        if row["id"] is None:
+            item = SessionExercise(session=session, exercise_id=row["exercise"])
+        else:
+            item = items[row["id"]]
+        kept_items.append(item)
+        for data in row_sets:
+            session_set = sets[data["id"]] if data["id"] else SessionSet()
+            session_set.weight = data["weight"]
+            session_set.reps = data["reps"]
+            session_set.rpe = data["rpe"]
+            kept_sets.append((item, session_set))
+
+    kept_set_pks = {s.pk for _, s in kept_sets if s.pk}
+    SessionSet.objects.filter(pk__in=set(sets) - kept_set_pks).delete()
+    kept_item_pks = {item.pk for item in kept_items if item.pk}
+    session.items.exclude(pk__in=kept_item_pks).delete()
+
+    for position, item in enumerate(kept_items, start=1):
+        item.position = position
+        item.save()
+    counter = session.check_counter
+    positions = {}
+    for item, session_set in kept_sets:
+        positions[item.pk] = positions.get(item.pk, 0) + 1
+        session_set.session_exercise = item
+        session_set.position = positions[item.pk]
+        session_set.is_completed = True
+        if session_set.completed_order is None:
+            counter += 1
+            session_set.completed_order = counter
+        session_set.save()
+
+    session.name = name
+    session.check_counter = counter
+    session.save(update_fields=["name", "check_counter"])
+    return session

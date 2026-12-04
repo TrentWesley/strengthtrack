@@ -1,6 +1,49 @@
 {% extends "base.html" %}
+{% load training_extras %}
 {% block title %}History{% endblock %}
 {% block heading %}History{% endblock %}
 {% block content %}
-<div class="st-empty">Your finished workouts will appear here.</div>
+<form class="st-filters" method="get" action="{% url 'training:history' %}"
+      hx-get="{% url 'training:history' %}" hx-target="#history-results" hx-push-url="true"
+      hx-trigger="input changed delay:300ms from:#id_q, search from:#id_q, change from:select, submit">
+  <label class="visually-hidden" for="id_q">Search workouts</label>
+  <input class="form-control st-input" type="search" name="q" id="id_q" value="{{ filters.q }}"
+         placeholder="Search workouts" autocomplete="off" maxlength="100">
+  <div class="d-flex gap-2">
+    <label class="visually-hidden" for="id_exercise">Exercise</label>
+    <select class="form-select st-input st-half" name="exercise" id="id_exercise">
+      <option value="">All exercises</option>
+      {% for exercise in exercises %}<option value="{{ exercise.pk }}"{% if exercise == filters.exercise %} selected{% endif %}>{{ exercise.name }}</option>{% endfor %}
+    </select>
+    <label class="visually-hidden" for="id_sort">Sort</label>
+    <select class="form-select st-input st-half" name="sort" id="id_sort">
+      {% for value, label in filter_form.fields.sort.choices %}<option value="{{ value }}"{% if value == filters.sort %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </div>
+  <noscript><button type="submit" class="btn st-btn-ghost w-100">Apply</button></noscript>
+</form>
+
+{% partialdef results inline %}
+<div id="history-results">
+  {% for session in page %}
+  <a class="st-card st-list-card" href="{% url 'training:history-detail' session.pk %}">
+    <div class="flex-grow-1 min-w-0">
+      <div class="st-card-title">{{ session.name }}</div>
+      <div class="st-muted small">{{ session.started_at|date:"D, M j, Y" }}</div>
+      <div class="st-muted small">{{ session.exercise_count }} exercise{{ session.exercise_count|pluralize }} · {{ session.set_count }} set{{ session.set_count|pluralize }} · {{ session|duration }}</div>
+    </div>
+    <span class="st-chev" aria-hidden="true">›</span>
+  </a>
+  {% empty %}
+  <div class="st-empty">{% if filters.q or filters.exercise %}No workouts match.{% else %}Your finished workouts will appear here.{% endif %}</div>
+  {% endfor %}
+  {% if page.paginator.num_pages > 1 %}
+  <nav class="st-pager" aria-label="Pages">
+    {% if page.has_previous %}<a class="btn st-btn-ghost" href="{% querystring page=page.previous_page_number %}" hx-get="{% querystring page=page.previous_page_number %}" hx-target="#history-results" hx-push-url="true">‹ Previous</a>{% else %}<span class="btn st-btn-ghost disabled" aria-disabled="true">‹ Previous</span>{% endif %}
+    <span class="st-muted small">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a class="btn st-btn-ghost" href="{% querystring page=page.next_page_number %}" hx-get="{% querystring page=page.next_page_number %}" hx-target="#history-results" hx-push-url="true">Next ›</a>{% else %}<span class="btn st-btn-ghost disabled" aria-disabled="true">Next ›</span>{% endif %}
+  </nav>
+  {% endif %}
+</div>
+{% endpartialdef %}
 {% endblock %}

@@ -514,6 +514,8 @@ Standard DoD.
 
 ## Phase 7: Workout History and Edit Mode (Save Changes / Cancel)
 
+> **Status: Complete** (approved by the user on December 4, 2026). Verification: `docs/verification/phase-7.md`.
+
 **User stories:** 36, 37, 38, 39, 40, 41, 24a (rename in edit mode)
 
 ### Objectives

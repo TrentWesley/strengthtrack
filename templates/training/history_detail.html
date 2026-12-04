@@ -3,12 +3,39 @@
 {% block title %}{{ session.name }}{% endblock %}
 {% block back %}<a class="st-icon-btn" href="{% url 'training:history' %}" aria-label="Back">{% include "icons/back.svg" %}</a>{% endblock %}
 {% block heading %}{{ session.name }}{% endblock %}
+{% block header_actions %}
+<div class="dropdown">
+  <button class="st-icon-btn border-0 bg-transparent" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Workout options">{% include "icons/more.svg" %}</button>
+  <ul class="dropdown-menu dropdown-menu-end st-menu">
+    <li><button type="button" class="dropdown-item st-danger-text" data-bs-toggle="modal" data-bs-target="#delete-dialog">Delete workout</button></li>
+  </ul>
+</div>
+{% endblock %}
 {% block content %}
-<p class="st-muted">{{ session.started_at|date:"D, M j, Y · g:i A" }} – {{ session.finished_at|time:"g:i A" }}</p>
+<div class="d-flex align-items-center gap-2 mb-3">
+  <p class="st-muted mb-0 flex-grow-1">{{ session.started_at|date:"D, M j, Y · g:i A" }} – {{ session.finished_at|time:"g:i A" }}</p>
+  <a class="btn st-btn-ghost" href="{% url 'training:history-edit' session.pk %}">Edit</a>
+</div>
 {% for item in cards %}
 <div class="st-card">
   <div class="st-card-title">{{ item.exercise.name }}</div>
   <div class="st-sets-inline">{% for set in item.sets.all %}<span>{{ set.weight|plain }} × {{ set.reps }}{% if set.rpe is not None %} @{{ set.rpe|plain }}{% endif %}</span>{% endfor %}</div>
 </div>
 {% endfor %}
+
+<div class="modal fade" id="delete-dialog" tabindex="-1" aria-labelledby="delete-dialog-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content st-dialog">
+      <div class="modal-body">
+        <h2 class="st-card-title mb-2" id="delete-dialog-title">Delete workout?</h2>
+        <p class="st-muted mb-3">This workout and all its sets will be permanently deleted. Records and previous performance will update.</p>
+        <form method="post" action="{% url 'training:history-delete' session.pk %}" class="d-flex gap-2">
+          {% csrf_token %}
+          <button type="button" class="btn st-btn-ghost flex-grow-1" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn st-btn-danger flex-grow-1">Delete</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
 {% endblock %}
