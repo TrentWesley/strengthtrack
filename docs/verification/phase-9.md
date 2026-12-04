@@ -151,7 +151,7 @@ This is **not** a fresh GitHub clone. The local repository was cloned at commit 
 
 uv printed a warning that the `VIRTUAL_ENV` variable from Claude's own shell (pointing at the main project's environment) didn't match and was ignored; uv used the checkout's own `.venv` as intended. This comes from the shell used for the check, not from the README steps.
 
-**Fresh GitHub clone after pushing: Not verified yet.** To be run after the user approves and the phase is pushed.
+**Fresh GitHub clone after pushing:** see "Fresh GitHub Clone Verification" below.
 
 ## Integrated Browser Verification (Claude, headless Chrome)
 
@@ -200,8 +200,22 @@ Corrections made **after** the user's manual verification:
 ## Remaining Limitations and Not Verified
 
 - **Not verified:** any physical phone (iPhone or Android), iPhone video recording or upload, and MOV playback in any browser (skipped at the user's direction).
-- **Not verified yet:** the fresh GitHub clone after pushing (recorded in a follow-up section once run).
 - Documented limitations (README): local only; no password recovery by email; playback depends on the browser and codec; old MOV files without `ftyp` rejected; header-only upload validation; files and database not in one transaction (including the Windows open-file case); oversize uploads refused after they arrive.
+
+## Fresh GitHub Clone Verification (after pushing)
+
+Run by Claude on December 4, 2026, after commit `6a054f8` was pushed. `https://github.com/TrentWesley/strengthtrack.git` was cloned into a new temporary folder and the README's PowerShell steps were followed as written.
+
+| Step | Result |
+|---|---|
+| `git clone` | Commit `6a054f8`; no `db.sqlite3`, `private_media/`, `.venv/`, or `REFLECTION.md`; `README.md` present |
+| `uv sync` | Created the clone's own `.venv`; installed Django, Ruff, and their dependencies |
+| `uv run python manage.py migrate` | All migrations applied, through `training.0010_template_position` |
+| `uv run python manage.py seed_demo` (twice) | "Demo account ready." with the login; the second run left it unchanged and pointed to `--reset` |
+| `uv run python manage.py runserver`, demo login | Login 302 → `/workout/`; templates in the order Push, Pull, Legs, with 2 Move up items; History cards "5 exercises · 15 sets · 1 h 10 min"; vendored htmx served (200) |
+| Tests and checks | 144 tests OK; `check` no issues; `makemigrations --check` no changes; `ruff check` passed; `ruff format --check` 63 files formatted |
+
+PowerShell 5.1 reported exit code 255 for the setup command because it treats uv's progress output on stderr as an error; every step's output showed success. The temporary clone was deleted afterwards.
 
 ## Manual Browser Verification (user)
 
